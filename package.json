@@ -1,0 +1,32 @@
+{
+  "name": "kelana-laut",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "hp": "vite --host",
+    "build": "tsc --noEmit && tsc -p tsconfig.server.json && vite build -c vite.server.config.ts && vite build",
+    "preview": "vite preview",
+    "db:siap": "node --env-file=.env.local server/pasang.mjs",
+    "uji:server": "node uji/server.mjs"
+  },
+  "dependencies": {
+    "@fontsource/andika": "^5.3.1",
+    "@fontsource/grandstander": "^5.3.1",
+    "@neondatabase/serverless": "^1.2.2",
+    "gsap": "^3.15.1",
+    "jose": "^6.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "engines": {
+    "node": "24.x"
+  }
+}

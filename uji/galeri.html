@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>Galeri</title><body style="margin:0;background:#2b7f98;font:12px sans-serif;color:#fff"><div id="g" style="display:grid;grid-template-columns:repeat(7,1fr)"></div>
+<script type="module">
+import * as THREE from "three"; import { BIOTA } from "/src/biota.ts"; import { Studio } from "/src/potret.ts"; import { geoBiota } from "/src/model.ts";
+const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.toneMapping = THREE.NeutralToneMapping; const s = new Studio(r); s.siapkan();
+const q = new URLSearchParams(location.search), a = +(q.get("a") ?? 0), n = +(q.get("n") ?? 35), ids = q.get("id")?.split(","); let ttl = 0, by = 0; window.laporan = []; const t0 = performance.now();
+for (const b of BIOTA) { const t = performance.now(), g = geoBiota(b.id), ms = performance.now() - t, tr = g.index.count / 3, B = g.attributes.position.count * 24 + g.index.array.byteLength; ttl += tr; by += B; laporan.push([b.id, tr, Math.round(ms)]);
+  if (ids ? !ids.includes(b.id) : b.no <= a || b.no > a + n) continue; s.foto(b.id); const d = document.createElement("div"); d.style = `background:${b.zona === "gelap" ? "#123a5c" : b.zona === "senja" ? "#1f5f8c" : "#3f9fb4"};border:1px solid #0003`; const i = new Image(); i.src = r.domElement.toDataURL(); i.style = "width:100%;display:block"; d.append(i, b.no + " " + b.id); g0(d); }
+function g0(d) { document.getElementById("g").append(d); }
+window.ringkas = { ttl, MB: by / 1e6, ms: performance.now() - t0 };
+</script>
