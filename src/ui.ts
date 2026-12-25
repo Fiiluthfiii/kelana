@@ -6,6 +6,7 @@ import { MISI, RANTAI, SKILL, type IdSkill, type Skill } from "./cerita";
 import { ARMADA, sebut, type IdKapal } from "./armada";
 import { LAYAR, layarPenuh, titik } from "./layar";
 import { LETAK, kataDalam, WILAYAH, type IdWilayah } from "./letak-bangkai";
+import { PADANAN, STIK } from "./stik";
 import { garisTepi } from "./tepi";
 import type { Progres } from "./progres";
 import { akun } from "./akun";
@@ -32,8 +33,8 @@ interface Aksi { pindai: () => void; lampu: () => void; sonar: () => void; turbo
 const KUNCI_BACA = "selam-bacakan";
 /** Percakapan radio dibacakan sendiri, kecuali pernah dimatikan lewat tombolnya. Kartu penemuan selalu dibacakan. */
 let bacaOtomatis = true; try { bacaOtomatis = localStorage.getItem(KUNCI_BACA) !== "0"; } catch { /* mode privat */ }
-/** Huruf tombol keyboard tidak perlu disebut di HP. */
-const caraPakai = (k: Skill) => (LAYAR.sentuh ? k.cara.replace(/ \([^)]*\)/, "") : k.cara);
+/** Huruf tombol keyboard tidak perlu disebut di HP, dan diganti tombol stik kalau anak memakai stik. */
+const caraPakai = (k: Skill) => (STIK.aktif ? k.cara.replace(/\((\w+)\)/, (_, h: string) => PADANAN[h] ?? h) : LAYAR.sentuh ? k.cara.replace(/ \([^)]*\)/, "") : k.cara);
 const GARIS_PETA = `M${garisTepi(120).map((p) => p.map(Math.round).join(" ")).join("L")}Z`;
 const fotoBangkai = (id: IdBangkai) => `bangkai/${id}.webp`;
 const angka = (n: number) => n.toLocaleString("id-ID");
@@ -268,15 +269,16 @@ export class UI {
   }
 
   cara(awal = false) {
-    const { sentuh } = LAYAR;
+    const { sentuh } = LAYAR, stik = STIK.aktif, t = (k: string) => `<kbd>${PADANAN[k] ?? k}</kbd>`;
     return this.jendela(`<div class="tirai"><section class="kertas caramain" role="dialog" aria-label="Cara main"><h2>Cara main</h2><ol>
-      <li><b>Berenang</b>${sentuh ? "Dorong lingkaran di kiri untuk maju dan berbelok. Tahan tombol Naik atau Turun untuk mengatur kedalaman." : "Tahan mouse di layar, dan Kunang menuju ke sana. Bisa juga pakai <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, lalu <kbd>↑</kbd><kbd>↓</kbd> untuk naik dan turun."}</li>
-      <li><b>Pindai</b>Dekati hewan sampai muncul lingkaran, lalu ${sentuh ? "ketuk hewannya atau tombol Pindai" : "klik hewannya, atau tekan <kbd>E</kbd>"}.</li>
-      <li><b>Antar aku</b>Tidak tahu jalan? Tekan Antar aku, dan Kunang menyetir sendiri mengikuti panah.</li>${awal ? "" : `
+      <li><b>Berenang</b>${stik ? "Dorong stik kiri untuk maju dan berbelok. Dorong stik kanan ke atas atau ke bawah untuk naik dan turun." : sentuh ? "Dorong lingkaran di kiri untuk maju dan berbelok. Tahan tombol Naik atau Turun untuk mengatur kedalaman." : "Tahan mouse di layar, dan Kunang menuju ke sana. Bisa juga pakai <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, lalu <kbd>↑</kbd><kbd>↓</kbd> untuk naik dan turun."}</li>
+      <li><b>Pindai</b>Dekati hewan sampai muncul lingkaran, lalu ${stik ? `tekan ${t("E")}` : sentuh ? "ketuk hewannya atau tombol Pindai" : "klik hewannya, atau tekan <kbd>E</kbd>"}.</li>
+      <li><b>Antar aku</b>Tidak tahu jalan? Tekan ${stik ? t("G") : "Antar aku"}, dan Kunang menyetir sendiri mengikuti panah.</li>${awal ? "" : `
       <li><b>Jurnal</b>Baca lagi semua hewan yang sudah ketemu. Pilih yang belum ketemu supaya panah menunjuk ke sana.</li>
       <li><b>Sejarah</b>Ada ${BANGKAI.length} bangkai kapal dan pesawat di laut luas. Buka bagian Sejarah di jurnal untuk melihat peta dan memilih tujuan.</li>
       <li><b>Oksigen</b>Terisi lagi di permukaan dan di stasiun bercahaya. Kalau habis, Kunang diantar mengisi dan tidak ada yang hilang.</li>
-      <li><b>Kapal</b>Bosan dengan kapalmu? ${sentuh ? "Buka Menu, tekan Pilih kapal," : "Tekan Kapal"} dan pilih yang lain, kapan saja.</li>`}</ol>${awal ? "" : `<p class="info">Suara pembaca dibuat oleh komputer dengan Supertonic 3.</p>`}
+      <li><b>Kapal</b>Bosan dengan kapalmu? ${stik || sentuh ? "Buka Menu, tekan Pilih kapal," : "Tekan Kapal"} dan pilih yang lain, kapan saja.</li>
+      <li><b>Stik PS</b>${stik ? `${t("Q")} Lampu, ${t("F")} Pancing, ${t("R")} Sonar, ${t("Shift")} Turbo, ${t("OPTIONS")} Menu, ${t("SHARE")} atau panel sentuh untuk Jurnal. Di jurnal, stik kanan menggulung halaman.` : "Sambungkan stik PS4 atau PS5 dengan kabel USB atau Bluetooth, lalu tekan tombol apa saja."}</li>`}</ol>${awal ? "" : `<p class="info">Suara pembaca dibuat oleh komputer dengan Supertonic 3.</p>`}
       <div class="baris"><button class="tombol">${awal ? "Ayo menyelam" : "Mengerti"}</button></div></section></div>`, (e, tutup) => (q(e, ".tombol").onclick = tutup));
   }
 

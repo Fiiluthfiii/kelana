@@ -10,6 +10,7 @@ import { LAYAR, ukurLayar } from "./layar";
 import { selaraskan } from "./akun";
 import { yakin } from "./papan";
 import { Pipa } from "./pipa";
+import { Stik } from "./stik";
 
 const kanvas = document.getElementById("laut") as HTMLCanvasElement;
 
@@ -22,7 +23,7 @@ async function jalankan() {
   r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1;
   const batang = ui.querySelector<HTMLElement>(".muat i")!, potret = await potretSemua(r, (u) => (batang.style.transform = `scaleX(${u * 0.9})`));
   r.setClearColor(0x46c2c8, 1);
-  const game = new Game(kanvas); game.ui.potret = potret; ui.querySelector(".muat")!.remove();
+  const game = new Game(kanvas); game.ui.potret = potret; ui.querySelector(".muat")!.remove(); const stik = new Stik(game.ui);
 
   const pipa = new Pipa(r);
   // Layar judul punya adegan sendiri yang digambar langsung ke layar supaya tajam, dibuang begitu permainan mulai.
@@ -64,6 +65,7 @@ async function jalankan() {
     if (longgar >= 3 && tingkat < puncak() && kini > naikLagi) { longgar = 0; uji = "naik"; keTingkat(tingkat + 1); }
   };
   const bingkai = (dt: number) => {
+    stik.perbarui();
     if (adegan && game.mode === "judul") { if (adegan.kunang.jenis !== game.kapal.jenis) adegan.kunang.ganti(game.kapal.jenis); adegan.menyelam = game.sibuk; adegan.perbarui(dt); r.setRenderTarget(null); r.render(adegan.scene, adegan.kam); return; }
     if (adegan) { game.pasangKapal(adegan.lepasKapal()); adegan.buang(); adegan = null; r.shadowMap.enabled = false; r.toneMapping = THREE.NeutralToneMapping; pilihKetajaman(); }
     game.perbarui(dt); pipa.gambar(game.dunia.scene, game.kam);

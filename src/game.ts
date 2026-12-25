@@ -13,6 +13,7 @@ import { LETAK, batasPindai, jarakBangkai, kataDalam, letak, wilayahDi, type IdW
 import { Nelayan } from "./nelayan";
 import { busa, keliling, ombak, tembusAir } from "./permukaan";
 import { Pagar } from "./pagar";
+import { STIK } from "./stik";
 import { HABITAT, TETANGGA, type Cara, type Rumah } from "./habitat";
 import { Kapal, kapalDipakai, pakaiKapal, sifatKapal, type IdKapal } from "./armada";
 import { SKALA_TITIK, Tubuh, buatStasiun, geoBiota, modelAnemon, modelJejak, modelKapalTua, modelPlastik, modelKarang, modelRangka, modelSpons } from "./model";
@@ -351,7 +352,7 @@ export class Game {
     if (bebas) {
       maju = k("KeyW") - k("KeyS") * 0.6; belok = max(k("KeyA"), k("ArrowLeft")) - max(k("KeyD"), k("ArrowRight")); naik = max(k("ArrowUp"), k("Space")) - max(k("ArrowDown"), k("KeyC"));
       // Dengan jari, kapal disetir lewat tuas bulat dan tombol Naik/Turun. Layar hanya untuk mengetuk hewan.
-      const s = this.ui.setir; if (s.x || s.y || s.naik) { belok = -Math.sign(s.x) * abs(s.x) ** 1.4; maju = s.y > 0.5 ? -s.y * 0.6 : max(-s.y, abs(s.x) * 0.5); naik = s.naik; }
+      for (const s of [this.ui.setir, STIK]) if (s.x || s.y || s.naik) { belok = -Math.sign(s.x) * abs(s.x) ** 1.4; maju = s.y > 0.5 ? -s.y * 0.6 : max(-s.y, abs(s.x) * 0.5); naik = s.naik; }
       const p = LAYAR.sentuh ? null : this.penunjuk; if (p && (p.geser || performance.now() - p.t > 160)) { const { x, y } = p, mati = (v: number) => Math.sign(v) * max(0, abs(v) - 0.1) * 1.25; belok = clamp(-mati(x) * 1.2, -1, 1); naik = clamp(-mati(y) * 1.7, -1, 1); maju = 1 - abs(naik) * 0.45 - abs(belok) * 0.25; }
       if (maju || belok || naik) this.antar = false;
       if (this.antar) ({ maju, belok, naik } = this.setirOtomatis());

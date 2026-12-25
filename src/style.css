@@ -14,6 +14,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
 #ui { position: absolute; inset: 0; pointer-events: none; user-select: none; -webkit-user-select: none; }
 :where(#ui button) { pointer-events: auto; font: 700 17px/1.2 var(--judul); cursor: pointer; border: 0; color: inherit; background: none; }
 button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+/* Pilihan yang sedang disorot stik PS. */
+#panggung .pilihan-stik { outline: 4px solid #ffc53d; outline-offset: 3px; box-shadow: 0 0 0 9px rgba(7, 40, 58, .55); scroll-margin: 90px 0; } #panggung .kertas .pilihan-stik { outline-color: #e8553f; box-shadow: 0 0 0 8px rgba(232, 85, 63, .22); }
+kbd .ps, small .ps, b .ps { width: 1em; height: 1em; vertical-align: -.12em; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
 h1, h2, h3, p { margin: 0; }
 [hidden] { display: none; }
 
