@@ -62,7 +62,7 @@ if (process.argv.includes("layani")) {
     async json(...a) { const r = await this.minta(...a); return { status: r.status, isi: await r.json() }; }
     async masuk(sub, ubah = (u) => u) { const a = await this.minta("GET", "/api/masuk"), u = new URL(a.headers.get("location")), b = await this.minta("GET", `${G}/ok?${new URLSearchParams({ sub, state: u.searchParams.get("state"), nonce: u.searchParams.get("nonce"), tantangan: u.searchParams.get("code_challenge"), balik: u.searchParams.get("redirect_uri") })}`); return (await this.minta("GET", ubah(b.headers.get("location")))).headers.get("location"); }
   }
-  const P = (id, tahap, ditemukan, langkah = 0) => ({ id: id.padEnd(12, "0"), tahap, ditemukan, langkah }), kirim = (b, p, ganti = false) => b.json("PUT", "/api/progres", { progres: p, ganti });
+  const P = (id, tahap, ditemukan, langkah = 0) => ({ id: id.padEnd(12, "0"), tahap, ditemukan, bangkai: [], langkah }), kirim = (b, p, ganti = false) => b.json("PUT", "/api/progres", { progres: p, ganti });
   const a = new Peramban(), a2 = new Peramban(), b = new Peramban(), tamu = new Peramban();
 
   // login
@@ -82,8 +82,10 @@ if (process.argv.includes("layani")) {
   let r = await kirim(a, P("satu", "plastik", ["badut", "tuna"], 5)); cek("skor dihitung server", r.isi.skor === 2 * 10 + 3 * 25 && r.isi.skor === hitungSkor(P("satu", "plastik", ["badut", "tuna"])), JSON.stringify(r.isi));
   r = await kirim(a2, P("satu", "plastik", ["badut", "manta"], 10)); cek("dua perangkat digabung", r.isi.progres.ditemukan.length === 3 && r.isi.progres.langkah === 15, JSON.stringify(r.isi));
   r = await kirim(a, P("satu", "cariBadut", ["badut"])); cek("progres lama tidak memundurkan", r.isi.progres.tahap === "plastik" && r.isi.progres.ditemukan.length === 3);
+  r = await kirim(a, { ...P("satu", "plastik", ["badut"]), bangkai: ["perth", "perth", "titanic", 7] }); cek("bangkai palsu dan kembar dibuang", JSON.stringify(r.isi.progres.bangkai) === '["perth"]', JSON.stringify(r.isi.progres)); r = await kirim(a2, { ...P("satu", "plastik", ["badut"]), bangkai: ["liberty"] }); cek("bangkai dua perangkat digabung", JSON.stringify(r.isi.progres.bangkai) === '["liberty","perth"]' && r.isi.skor === 125, JSON.stringify(r.isi));
+  r = await kirim(a, { ...P("satu", "plastik", ["badut"]), bangkai: undefined }); cek("progres tanpa daftar bangkai tidak menghapus", r.isi.progres.bangkai.length === 2);
   r = await kirim(a, P("dua", "lumba", ["orca"])); cek("permainan lain tidak menimpa", r.status === 409 && r.isi.sebab === "permainan-lain" && r.isi.progres.ditemukan.length === 3);
-  r = await kirim(a, P("dua", "cariBadut", []), true); cek("mulai dari awal mengosongkan jurnal, skor terbaik tetap", r.status === 200 && r.isi.progres.ditemukan.length === 0 && r.isi.skor === 105, JSON.stringify(r.isi));
+  r = await kirim(a, P("dua", "cariBadut", []), true); cek("mulai dari awal mengosongkan jurnal, skor terbaik tetap", r.status === 200 && r.isi.progres.ditemukan.length === 0 && r.isi.skor === 125, JSON.stringify(r.isi));
   r = await kirim(b, P("tiga", "cariBadut", ["badut", "badut", "naga", 7, "__proto__"])); cek("biota palsu dan kembar dibuang", r.isi.skor === 10, JSON.stringify(r.isi));
   const jamak = await Promise.all(["kupu", "singa", "tuna", "orca"].map((h) => kirim(b, P("tiga", "cariBadut", [h])))); cek("simpan bersamaan tidak ada yang hilang", (await b.json("GET", "/api/saya")).isi.pemain.progres.ditemukan.length === 5, jamak.map((q) => q.status).join());
   for (const [n, isi] of [["bukan JSON", "{"], ["kosong", "null"], ["tahap palsu", { progres: P("tiga", "menang", []) }], ["id aneh", { progres: { ...P("tiga", "cariBadut", []), id: "'; DROP TABLE pemain;--" } }]]) cek(`isi salah: ${n}`, (await b.json("PUT", "/api/progres", isi)).status === 400);
@@ -92,7 +94,7 @@ if (process.argv.includes("layani")) {
   for (const [c, j] of [["PUT", "progres"], ["POST", "nama"], ["POST", "tampil"], ["DELETE", "saya"]]) { const isi = c === "PUT" ? { progres: P("tiga", "cariBadut", []) } : undefined; cek(`${c} ${j} butuh login`, (await tamu.json(c, `/api/${j}`, isi)).status === 401); cek(`${c} ${j} dari situs lain ditolak`, (await a.json(c, `/api/${j}`, isi, { origin: "https://jahat.example" })).status === 403); }
   cek("alamat tidak dikenal", (await a.json("GET", "/api/rahasia")).status === 404); cek("bentuk alamat setelah diarahkan Vercel", (await a.json("GET", "/api?_jalur=saya")).isi.pemain.id === sayaA.id);
   // papan
-  let papan = (await tamu.json("GET", "/api/peringkat")).isi; cek("urutan papan", papan.jumlah === 2 && papan.daftar[0].skor === 105 && papan.daftar[1].skor === 50, JSON.stringify(papan)); cek("papan hanya memuat data umum", Object.keys(papan.daftar[0]).sort().join() === "halaman,hewan,nama,skor");
+  let papan = (await tamu.json("GET", "/api/peringkat")).isi; cek("urutan papan", papan.jumlah === 2 && papan.daftar[0].skor === 125 && papan.daftar[1].skor === 50, JSON.stringify(papan)); cek("papan hanya memuat data umum", Object.keys(papan.daftar[0]).sort().join() === "halaman,hewan,nama,skor");
   const s = new Peramban(); await s.masuk("Sari"); await kirim(s, P("empat", "cariBadut", ["badut", "tuna", "orca", "kupu", "singa"])); papan = (await tamu.json("GET", "/api/peringkat")).isi; const sayaS = (await s.json("GET", "/api/saya")).isi.pemain, sayaB = (await b.json("GET", "/api/saya")).isi.pemain;
   cek("skor sama: yang duluan di atas, dan nomornya cocok", sayaB.peringkat === 2 && sayaS.peringkat === 3 && papan.daftar[1].nama === sayaB.nama && papan.daftar[2].nama === sayaS.nama);
   r = await b.json("POST", "/api/sembunyi"); cek("bisa disembunyikan", r.isi.peringkat === null && (await tamu.json("GET", "/api/peringkat")).isi.jumlah === 2); await b.json("POST", "/api/tampil");

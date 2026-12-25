@@ -26,7 +26,7 @@ Matikan server dengan Ctrl+C, jalankan `npm run hp` lagi, lalu buka http://local
 1. Jalankan `npm run build` sekali, lalu unggah proyek ini ke GitHub, termasuk `api/index.js`.
 2. Di https://vercel.com buat proyek dari repositori itu. Kalau folder `selam` ada di dalam repositori, pilih folder itu sebagai Root Directory.
 3. Di **Settings > Environment Variables** isi empat nama yang sama seperti di `.env.local`, untuk Production. Nilai `RAHASIA` harus sama kalau databasenya sama.
-4. Deploy ulang, lalu tambahkan `https://ALAMAT-GAME/api/kembali` (misalnya `https://kelana-laut.vercel.app/api/kembali`) di Authorized redirect URIs milik Google.
+4. Deploy ulang, lalu tambahkan `https://ALAMAT-GAME/api/kembali` (misalnya `https://kelana-ilmu.vercel.app/api/kembali`) di Authorized redirect URIs milik Google.
 5. Setelah dicoba dan aman, tekan **Publish app** di Google Auth Platform > Audience supaya semua orang bisa masuk.
 
 ## Kalau ada masalah

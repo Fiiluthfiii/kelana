@@ -1,7 +1,7 @@
 // Akun pemain: siapa yang masuk, dan menyamakan progres di perangkat dengan yang di server.
 import type { IdBiota } from "./biota";
 import { hapusSimpanan, muat, saatDisimpan, simpan } from "./progres";
-import { gabung, hitungSkor, kosong, periksa, type Progres } from "./skor";
+import { halaman, gabung, hitungSkor, kosong, periksa, type Progres } from "./skor";
 
 export interface Pemain { id: string; nama: string; hewan: IdBiota; tampil: boolean; skor: number; peringkat: number | null; progres: Progres | null }
 export interface BarisPapan { nama: string; hewan: IdBiota; skor: number; halaman: number }
@@ -15,7 +15,7 @@ const tulis = (k: string, v: string | null) => { try { if (v === null) localStor
 
 async function panggil(cara: string, jalur: string, isi?: unknown, batas = 8000) {
   const r = await fetch(`/api/${jalur}`, { method: cara, credentials: "same-origin", signal: AbortSignal.timeout(batas), keepalive: cara !== "GET", ...(isi === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(isi) }) });
-  if (!r.headers.get("content-type")?.includes("json")) throw new Error("bukan server Kelana Laut");
+  if (!r.headers.get("content-type")?.includes("json")) throw new Error("bukan server Kelana Ilmu");
   return { status: r.status, isi: await r.json() };
 }
 
@@ -43,7 +43,7 @@ async function kirimSekarang(): Promise<boolean> {
 }
 saatDisimpan((p) => {
   if (!akun.pemain || baca(KUNCI_PEMILIK) !== akun.pemain.id || akun.kabar === "lain") return;
-  antre = { ...p, ditemukan: [...p.ditemukan] }; if (akun.kabar !== "tertunda") { clearTimeout(timer); timer = window.setTimeout(() => void kirimSekarang(), 1500); }
+  antre = { ...p, ditemukan: [...p.ditemukan], bangkai: [...p.bangkai] }; if (akun.kabar !== "tertunda") { clearTimeout(timer); timer = window.setTimeout(() => void kirimSekarang(), 1500); }
 });
 addEventListener("online", () => void kirimSekarang());
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") void kirimSekarang(); });
@@ -59,7 +59,7 @@ export async function selaraskan(tanya: (disini: number, diakun: number) => Prom
   if (sini && !kosong(sini) && (pemilik === null || pemilik === p.id)) {
     if (!sana || kosong(sana) || baca(KUNCI_GANTI) === sini.id) hasil = sini;
     else if (sana.id === sini.id) hasil = gabung(sana, sini);
-    else if (pemilik === null && await tanya(sini.ditemukan.length, sana.ditemukan.length)) hasil = gabung(sana, sini);
+    else if (pemilik === null && await tanya(halaman(sini), halaman(sana))) hasil = gabung(sana, sini);
   }
   if (hasil) p.skor = Math.max(p.skor, hitungSkor(hasil)); // langsung benar di layar judul, tanpa menunggu server
   tulis(KUNCI_PEMILIK, p.id); if (hasil) simpan(hasil); else hapusSimpanan();

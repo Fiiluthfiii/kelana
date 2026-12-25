@@ -1,8 +1,8 @@
-# Kelana Laut
+# Kelana Ilmu
 
-Game pertama dari seri Kelana. Kunci simpanan, kuki, dan nama folder masih memakai `selam`, nama lamanya, supaya progres pemain tidak hilang.
+Satu game untuk tiga tema: Laut (sudah jadi), Tubuh, dan Antariksa (menyusul). Kunci simpanan, kuki, dan nama folder masih memakai `selam`, nama lamanya, supaya progres pemain tidak hilang.
 
-Game 3D menjelajah laut untuk belajar 108 biota laut, dari terumbu karang sampai palung. Dibuat dengan Three.js, TypeScript, dan Vite. Semua model, tekstur, suara, dan musik dibuat lewat kode.
+Game 3D menjelajah laut untuk belajar 108 biota laut, dari terumbu karang sampai palung, dan 36 bangkai kapal serta pesawat bersejarah di perairan Indonesia. Dibuat dengan Three.js, TypeScript, dan Vite. Semua model, tekstur, efek suara, dan musik dibuat lewat kode. Suara pembacanya rekaman Supertonic 3 di `public/suara/`.
 
     npm install
     npm run dev      # http://localhost:5178
@@ -25,6 +25,11 @@ Di HP dan tablet game selalu mendatar. Tuas bulat di kiri untuk maju dan berbelo
 
 ## Isi `src/`
 - `biota.ts`: data, fakta, dan sumber 108 biota
+- `bangkai.ts`: data, cerita, dan sumber 36 bangkai kapal dan pesawat. `ragu` berisi catatan untuk riwayat yang belum pasti
+- `letak-bangkai.ts`: letak bangkai, batu besar, dan nama wilayah. Kedalaman bangkai ditulis dalam meter sungguhan, lalu dasar lautnya menyesuaikan
+- `kedalaman.ts`: skala satuan game ke meter. `tepi.ts` dan `pagar.ts`: batas wilayah dan pagar peringatannya
+- `puing.ts`, `model-bangkai.ts`: model 3D bangkai. `rakit-bangkai.ts` menyiapkannya di `pekerja-bangkai.ts` (Web Worker), `karam.ts` memasangnya di laut dan membuat badannya padat
+- `kabut.ts`: warna air menurut arah pandang dan jarak
 - `cerita.ts`: 22 tahap cerita, 16 kemampuan, dialog, misi, rantai makanan
 - `armada.ts`: enam kapal selam (bentuk, kelebihan, dan nama yang dipakai di dialog)
 - `habitat.ts`: tempat tinggal dan jumlah tiap biota
@@ -52,10 +57,20 @@ Login Google dan database Neon bersifat pilihan. Cara menyambungkannya ada di [S
 
 ## Uji (mode dev)
 - `npm run uji:server`: menguji login, progres, dan peringkat tanpa Neon dan Google sungguhan
-- `uji/pilot.js`: `main()` memainkan cerita sampai tamat, `lengkapi()` mencari 108 halaman
+- `uji/pilot.js`: `main()` memainkan cerita sampai tamat, `lengkapi()` mencari 108 biota, `sejarah()` mendatangi 36 bangkai. Panggil `amankan()` dulu supaya simpanan di browser tidak tertimpa
 - `uji/galeri.html`: lembar foto semua model
-- `uji/laju.js`: `laju()` mengukur FPS di tiga zona
+- `uji/kedalaman.js`: `ukurBangkai()` mencocokkan kedalaman tiap bangkai dengan catatan
+- `uji/laju.js`: `laju()` mengukur FPS di tiga zona. Kirim `LUAR` untuk wilayah bangkai
+- `uji/jelajah.js`: melihat laut dari titik mana saja tanpa menyimpan
+- `uji/bangkai.html`: lembar semua bangkai. `uji/foto-bangkai.html` membuat foto jurnal di `public/bangkai`
 - `uji/gpu.js`: `gpu()` mengukur waktu gambar per bingkai
 
+## Suara pembaca
+Rekaman dibuat di laptop dengan [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), suara F2. Lisensinya meminta keterangan bahwa suaranya buatan komputer, dan itu ada di jendela Cara main.
+- Kartu penemuan langsung dibacakan begitu terbuka. Percakapan radio juga, dan bisa dimatikan lewat tombol di kotaknya
+- Kalau teks yang dibacakan berubah, rekaman barunya harus dibuat: `node uji/rekam.mjs <folder alat> semua F2`. Yang sudah ada dilewati. Tanpa rekaman, game memakai suara bawaan perangkat
+- `<folder alat>` ada di luar proyek, berisi `model/` dari halaman di atas dan `node_modules/onnxruntime-node`. Perlu ffmpeg
+- Ejaan nama asing dan angka diatur di `uji/ucapan.mjs`. Untuk memperbaiki satu bacaan, ubah ejaannya, hapus rekamannya, lalu rekam lagi
+
 ## Catatan
-Kedalaman dipadatkan (450 satuan dunia = 8.200 m) dan ukuran biota tidak sesuai skala asli. Penempatan mengikuti zona di katalog, jadi ada biota yang aslinya juga hidup di zona lain. Minta guru atau ahli biologi meninjau fakta sebelum rilis.
+Kedalaman dipadatkan (450 satuan dunia = 8.200 m) dan ukuran biota tidak sesuai skala asli. Penempatan mengikuti zona di katalog, jadi ada biota yang aslinya juga hidup di zona lain. Letak bangkai di peta game juga tidak sesuai peta asli. Minta guru atau ahli biologi dan sejarah meninjau fakta sebelum rilis.

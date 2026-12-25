@@ -1,7 +1,10 @@
 // Alat uji (mode dev): ukur FPS sambil kapal jalan di tiga zona. Panel harus terlihat.
-export async function laju(ms = 5000, mutu) {
+const TEMPAT = [["terumbu", -60, -26, -30, 1.5], ["tengah", 90, -150, 0, 1.5], ["cerobong", 140, -285, 20, 1.2]];
+/** Wilayah luas yang penuh bangkai. */
+export const LUAR = [["batas", -160, -14, 300, 0], ["jawa dalam", 45, -50, -250, 3.1], ["bali", -300, -14, -185, -1.6], ["rempah", -380, -16, -60, -1.2], ["timur", -330, -14, 250, 1.6], ["jawa", 40, -16, -240, 1.4]];
+export async function laju(ms = 5000, mutu, tempat = TEMPAT) {
   const s = window.__selam, g = s.game, hasil = [], K = (c, v) => dispatchEvent(new KeyboardEvent(v ? "keydown" : "keyup", { code: c }));
-  for (const [n, x, y, z, yaw] of [["terumbu", -60, -26, -30, 1.5], ["tengah", 90, -150, 0, 1.5], ["cerobong", 140, -285, 20, 1.2]]) {
+  for (const [n, x, y, z, yaw] of tempat) {
     g.pos.set(x, y, z); g.vel.set(0, 0, 0); g.yaw = yaw; if (mutu !== undefined) s.kunciMutu(mutu); await new Promise((r) => setTimeout(r, 600)); K("KeyW", 1);
     const t = []; let l = performance.now(), js = 0; const t0 = l;
     await new Promise((ok) => { const f = () => { const k = performance.now(); t.push(k - l); l = k; g.oksigen = 100; k - t0 < ms ? requestAnimationFrame(f) : ok(); }; requestAnimationFrame(f); }); K("KeyW", 0);

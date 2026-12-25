@@ -14,7 +14,7 @@ export function tangani(e: Record<string, string | undefined>) {
   const app = buatAplikasi(setelan(e));
   return async (req: Request) => {
     try { return await app(req); } catch (x) {
-      console.error("Server Kelana Laut:", x instanceof Error ? x.message : x);
+      console.error("Server Kelana Ilmu:", x instanceof Error ? x.message : x);
       return new Response(JSON.stringify({ sebab: "server" }), { status: 500, headers: { "content-type": "application/json", "cache-control": "no-store" } });
     }
   };

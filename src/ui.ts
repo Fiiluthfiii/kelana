@@ -1,12 +1,16 @@
 // Tampilan di atas dunia 3D: HUD, radio, jurnal, dan teka-teki.
 import { LOGO } from "./merek";
+import { BANGKAI, KET_JENIS, NAMA_JENIS, cariBangkai, type IdBangkai, type Jenis } from "./bangkai";
 import { BIOTA, KET_ZONA, NAMA_ZONA, cariBiota, type IdBiota, type Zona } from "./biota";
 import { MISI, RANTAI, SKILL, type IdSkill, type Skill } from "./cerita";
 import { ARMADA, sebut, type IdKapal } from "./armada";
 import { LAYAR, layarPenuh, titik } from "./layar";
+import { LETAK, kataDalam, WILAYAH, type IdWilayah } from "./letak-bangkai";
+import { garisTepi } from "./tepi";
+import type { Progres } from "./progres";
 import { akun } from "./akun";
 import { bukaPapan, pojokAkun, yakin } from "./papan";
-import { bacakan, berhentiBaca, bunyi } from "./suara";
+import { bacakan, berhentiBaca, bunyi, saatBaca, suaraMati } from "./suara";
 
 const akar = document.getElementById("ui")!;
 function buat<T extends HTMLElement = HTMLElement>(html: string, induk: HTMLElement = akar): T {
@@ -26,9 +30,12 @@ const IKON: Record<string, string> = {
 type Tombol = "sonar" | "lampu" | "turbo" | "umpan";
 interface Aksi { pindai: () => void; lampu: () => void; sonar: () => void; turbo: () => void; umpan: () => void; antar: () => void; jurnal: () => void; kemampuan: () => void; suara: () => string; kapal: () => void }
 const KUNCI_BACA = "selam-bacakan";
-let bacaOtomatis = false; try { bacaOtomatis = localStorage.getItem(KUNCI_BACA) === "1"; } catch { /* mode privat */ }
+/** Percakapan radio dibacakan sendiri, kecuali pernah dimatikan lewat tombolnya. Kartu penemuan selalu dibacakan. */
+let bacaOtomatis = true; try { bacaOtomatis = localStorage.getItem(KUNCI_BACA) !== "0"; } catch { /* mode privat */ }
 /** Huruf tombol keyboard tidak perlu disebut di HP. */
 const caraPakai = (k: Skill) => (LAYAR.sentuh ? k.cara.replace(/ \([^)]*\)/, "") : k.cara);
+const GARIS_PETA = `M${garisTepi(120).map((p) => p.map(Math.round).join(" ")).join("L")}Z`;
+const fotoBangkai = (id: IdBangkai) => `bangkai/${id}.webp`;
 const angka = (n: number) => n.toLocaleString("id-ID");
 /** Hanya menulis ke halaman kalau nilainya berubah, supaya HUD tidak memberatkan tiap bingkai. */
 const lalu = new WeakMap<Element, Record<string, string>>();
@@ -39,7 +46,7 @@ export class UI {
   /** Berapa jendela yang sedang terbuka. Selama > 0, kapal diam dan oksigen tidak berkurang. */
   terbuka = 0;
   private lanjutkan: (() => void) | null = null;
-  private hud: HTMLElement; private pesanEl: HTMLElement; private zonaEl: HTMLElement; private bidik: HTMLElement; private arah: HTMLElement; private arahGema: HTMLElement[]; private kelam: HTMLElement;
+  private hud: HTMLElement; private pesanEl: HTMLElement; private awasEl: HTMLElement; private zonaEl: HTMLElement; private bidik: HTMLElement; private arah: HTMLElement; private arahGema: HTMLElement[]; private kelam: HTMLElement;
   private pesanTimer = 0; private zonaTimer = 0; private ob: HTMLElement; private jarum: HTMLElement; private batasEl: HTMLElement; private oksigenEl: HTMLElement; private antarEl: HTMLElement; private bidikTeks: HTMLElement; private bidikIsi: SVGElement;
 
   constructor(aksi: Aksi) {
@@ -53,7 +60,7 @@ export class UI {
     this.bidik = buat(`<div class="bidik" hidden><svg viewBox="0 0 84 84"><circle class="dasar" cx="42" cy="42" r="38"/><circle class="isi" cx="42" cy="42" r="38" pathLength="100" stroke-dasharray="0 100"/></svg><span></span></div>`);
     this.arah = buat(`<div class="arah" hidden><i></i><span></span></div>`); this.arahGema = [0, 1, 2].map(() => buat(`<div class="arah gema" hidden><i></i><span></span></div>`));
     this.zonaEl = buat(`<div class="zona"></div>`);
-    this.pesanEl = buat(`<div class="pesan" role="status"></div>`);
+    const kabar = buat(`<div class="papan-kabar"><div class="awas" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 23 21.500H1z"/><path d="M12 9v6M12 18v.4" class="seru"/></svg><div></div></div><div class="pesan" role="status"></div></div>`); this.awasEl = q(kabar, ".awas"); this.pesanEl = q(kabar, ".pesan");
     this.kelam = buat(`<div class="kelam"></div>`);
     this.ob = q(this.hud, ".oksigen"); this.jarum = q(this.hud, ".jarum"); this.batasEl = q(this.hud, ".batas"); this.oksigenEl = q(this.ob, "i"); this.antarEl = q(this.hud, ".antar"); this.bidikTeks = q(this.bidik, "span"); this.bidikIsi = this.bidik.querySelector(".isi")!;
     const ketuk = (s: string, f: () => void) => { const b = q(this.hud, s); b.onclick = () => { b.blur(); if (!this.terbuka) f(); }; };
@@ -124,7 +131,10 @@ export class UI {
   tujuan(p: { x: number; y: number; teks: string } | null) { this.tunjuk(this.arah, p); }
   gema(d: { x: number; y: number; teks: string }[]) { this.arahGema.forEach((a, i) => this.tunjuk(a, d[i] ?? null)); }
   pesan(t: string, lama = 5500) { this.pesanEl.textContent = sebut(t); this.pesanEl.classList.add("tampil"); clearTimeout(this.pesanTimer); this.pesanTimer = window.setTimeout(() => this.pesanEl.classList.remove("tampil"), lama); }
-  zona(z: Zona) { this.zonaEl.textContent = NAMA_ZONA[z]; this.zonaEl.classList.add("tampil"); clearTimeout(this.zonaTimer); this.zonaTimer = window.setTimeout(() => this.zonaEl.classList.remove("tampil"), 3200); }
+  /** Papan peringatan batas. Tidak hilang sendiri: game yang menutupnya. */
+  awas(judul: string | null, teks = "", keras = false) { const e = this.awasEl; e.classList.toggle("tampil", !!judul); this.zonaEl.classList.toggle("tertutup", !!judul); if (!judul) return; e.classList.toggle("keras", keras); const d = e.lastElementChild!, isi = `<b>${judul}</b>${sebut(teks)}`; if (d.innerHTML !== isi) d.innerHTML = isi; }
+  zona(z: Zona) { this.zonaEl.classList.remove("wilayah"); this.zonaEl.textContent = NAMA_ZONA[z]; this.zonaEl.classList.add("tampil"); clearTimeout(this.zonaTimer); this.zonaTimer = window.setTimeout(() => this.zonaEl.classList.remove("tampil"), 3200); }
+  wilayah(w: IdWilayah) { this.zonaEl.classList.add("wilayah"); this.zonaEl.innerHTML = `${WILAYAH[w].nama}<small>${WILAYAH[w].ket}</small>`; this.zonaEl.classList.add("tampil"); clearTimeout(this.zonaTimer); this.zonaTimer = window.setTimeout(() => this.zonaEl.classList.remove("tampil"), 4200); }
   gelapkan(v: boolean) { this.kelam.classList.toggle("tampil", v); return new Promise<void>((r) => setTimeout(r, 750)); }
 
   /** Buka jendela, tunggu sampai ditutup. */
@@ -140,7 +150,7 @@ export class UI {
   fotoNenek = ""; fotoKapal = {} as Record<IdKapal, string>;
   judul(bisaLanjut: boolean, halaman: number, pilihKapal: () => void): Promise<"baru" | "lanjut"> {
     return new Promise((r) => {
-      const e = buat(`<main class="judul">${LOGO}<p>Naik kapal selam pilihanmu, kenali 108 penghuni laut, dan isi kembali jurnal Nenek Sagara.</p>${bisaLanjut ? `<p class="simpanan">Jurnalmu sudah terisi ${halaman} halaman.</p>` : ""}<div class="baris">${bisaLanjut ? `<button class="tombol lanjut">Lanjutkan</button><button class="tombol kedua baru">Mulai dari awal</button>` : `<button class="tombol baru">Mulai menyelam</button>`}<button class="tombol kedua ganti-kapal">Pilih kapal</button></div></main>`); q(e, ".ganti-kapal").onclick = (x) => { (x.currentTarget as HTMLElement).blur(); if (!this.terbuka) pilihKapal(); };
+      const e = buat(`<main class="judul">${LOGO}<p>Naik kapal selam pilihanmu, kenali ${BIOTA.length} penghuni laut, temukan ${BANGKAI.length} bangkai bersejarah, dan isi kembali jurnal Nenek Sagara.</p>${bisaLanjut ? `<p class="simpanan">Jurnalmu sudah terisi ${halaman} halaman.</p>` : ""}<div class="baris">${bisaLanjut ? `<button class="tombol lanjut">Lanjutkan</button><button class="tombol kedua baru">Mulai dari awal</button>` : `<button class="tombol baru">Mulai menyelam</button>`}<button class="tombol kedua ganti-kapal">Pilih kapal</button></div></main>`); q(e, ".ganti-kapal").onclick = (x) => { (x.currentTarget as HTMLElement).blur(); if (!this.terbuka) pilihKapal(); };
       pojokAkun(this, e);
       q(e, ".baru").onclick = async () => { if (this.terbuka || (bisaLanjut && akun.pemain && !(await yakin(this, "Mulai dari awal?", "Jurnal di akunmu akan dikosongkan. Skor terbaikmu di papan peringkat tetap ada.", "Ya, mulai lagi", "Tidak jadi")))) return; void layarPenuh(); e.remove(); r("baru"); }; if (bisaLanjut) q(e, ".lanjut").onclick = () => { if (this.terbuka) return; void layarPenuh(); e.remove(); r("lanjut"); };
     });
@@ -155,23 +165,76 @@ export class UI {
       });
   }
 
+  /** Isi kartu langsung dibacakan begitu terbuka. Tombolnya untuk berhenti atau mengulang. */
+  private bacaKartu(e: HTMLElement, isi: string, baru: boolean) {
+    const c = q<HTMLButtonElement>(e, ".baca"); if (suaraMati()) { c.disabled = true; c.textContent = "Suara sedang mati"; return; }
+    let jalan = false; saatBaca((v) => { jalan = v; c.textContent = v ? "Berhenti" : "Bacakan lagi"; });
+    c.onclick = () => { c.blur(); if (jalan) berhentiBaca(); else bacakan(isi); }; bacakan(isi, baru ? 450 : 0);
+  }
+
   kartu(id: IdBiota, baru: boolean, jumlah = 0) {
     const b = cariBiota(id), baris = (k: string, v: string) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
     return this.jendela(`<div class="tirai"><section class="kertas kartu ${b.zona}" role="dialog" aria-label="${b.nama}"><div class="kiri"><div class="gambar"><img src="${this.potret[id]}" alt="${b.nama}"></div><dl>${baris("Ukuran", b.ukuran)}${baris("Makanan", b.makanan)}${baris("Tempat hidup", b.kedalaman)}</dl></div>
       <div class="kanan">${baru ? `<p class="cap">Halaman baru! ${jumlah} dari ${BIOTA.length}</p>` : ""}<h2>${b.nama}</h2><p class="latin"><em>${b.latin}</em></p><p class="label"><span>No. ${b.no}</span><span>${b.kategori}</span><span>${NAMA_ZONA[b.zona]}</span></p><p class="fakta">${b.fakta}</p><p class="cerita">${b.cerita}</p><p class="info">Baca lagi di: ${b.sumber.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${n}</a>`).join(", ")}</p></div>
       <div class="baris"><button class="tombol tutup">Lanjut</button><button class="tombol kedua baca">Bacakan</button></div></section></div>`,
-      (e, tutup) => { const isi = `${b.nama}. ${b.fakta} ${b.cerita}`; q(e, ".tutup").onclick = tutup; const c = q(e, ".baca"); c.onclick = () => { c.blur(); bacakan(isi); }; if (baru && bacaOtomatis) bacakan(isi); });
+      (e, tutup) => { const isi = `${b.nama}. ${b.fakta} ${b.cerita}`; q(e, ".tutup").onclick = tutup; this.bacaKartu(e, isi, baru); });
+  }
+
+  kartuBangkai(id: IdBangkai, baru: boolean, jumlah = 0) {
+    const b = cariBangkai(id), baris = (k: string, v: string) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
+    return this.jendela(`<div class="tirai"><section class="kertas kartu sejarah" role="dialog" aria-label="${b.nama}"><div class="kiri"><div class="gambar"><img src="${fotoBangkai(id)}" alt="Bangkai ${b.nama}"></div><dl>${baris("Tahun", b.tahun)}${baris("Tempat", b.lokasi)}${baris("Kedalaman", b.dalam)}${baris("Ukuran", b.ukuran)}</dl></div>
+      <div class="kanan">${baru ? `<p class="cap">Halaman sejarah baru! ${jumlah} dari ${BANGKAI.length}</p>` : ""}<h2>${b.nama}</h2><p class="label"><span>No. ${b.no}</span><span>${NAMA_JENIS[b.jenis]}</span></p><p class="fakta">${b.fakta}</p><p class="cerita">${b.cerita}</p>${b.ragu ? `<p class="ragu"><b>Masih diteliti.</b> ${b.ragu}</p>` : ""}<p class="info">Baca lagi di: ${b.sumber.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${n}</a>`).join(", ")}</p></div>
+      <div class="baris"><button class="tombol tutup">Lanjut</button><button class="tombol kedua baca">Bacakan</button></div></section></div>`,
+      (e, tutup) => { const isi = `${b.nama}. ${b.fakta} ${b.cerita}`; q(e, ".tutup").onclick = tutup; this.bacaKartu(e, isi, baru); });
+  }
+
+  /** Peta kecil laut: wilayah, bangkai yang sudah dan belum ketemu, dan letak kapal sekarang. */
+  private peta(ada: Set<IdBangkai>, di: { x: number; z: number; yaw: number }) {
+    // Nama wilayah ditulis di tepi peta supaya tidak tertutup titik. [warna, x, y, putar]
+    const TEPI: Partial<Record<IdWilayah, [string, number, number, number]>> = { bali: ["#7f86b5", -395, -340, 0], sunda: ["#2f9fb5", -112, -340, 0], jawa: ["#3fa57a", 190, -340, 0], rempah: ["#d08a3c", -562, 75, -90], sulawesi: ["#d9667a", -365, 354, 0], timur: ["#8da02f", 90, 354, 0] };
+    const daerah = Object.entries(TEPI) as [IdWilayah, [string, number, number, number]][];
+    return `<svg class="peta" viewBox="-596 -374 972 748" role="img" aria-label="Peta laut. Kapalmu ditandai panah kuning."><clipPath id="tepi-peta"><path d="${GARIS_PETA}"/></clipPath><path d="${GARIS_PETA}" class="air"/>
+      <g clip-path="url(#tepi-peta)">${daerah.map(([w, [c]]) => `<g fill="${c}" opacity=".42">${WILAYAH[w].titik.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="66" class="noda"/>`).join("")}</g>`).join("")}</g><path d="${GARIS_PETA}" class="garis-batas"/>
+      <rect x="-318" y="-172" width="318" height="344" rx="80" class="karang"/><ellipse cx="170" cy="0" rx="165" ry="120" class="dalam"/><ellipse cx="190" cy="0" rx="112" ry="74" class="gelap"/>
+      ${daerah.map(([w, [c, x, y, r]]) => `<text transform="translate(${x} ${y}) rotate(${r})" style="fill:color-mix(in srgb, ${c} 45%, #07283a)">${w === "bali" ? "Bali dan Flores" : WILAYAH[w].nama}</text>`).join("")}<text x="-160" y="8">Taman Karang</text><text x="190" y="8" class="terang">Jurang Laut</text>
+      ${LETAK.map((l) => `<g data-id="${l.id}" class="${ada.has(l.id) ? "ada" : ""}"><circle cx="${l.x}" cy="${l.z}" r="30" class="sentuh"/><circle cx="${l.x}" cy="${l.z}" r="11"/></g>`).join("")}<g transform="translate(${di.x.toFixed(0)} ${di.z.toFixed(0)}) rotate(${(180 - (di.yaw * 180) / Math.PI).toFixed(0)})"><path d="M0-30 20 22 0 11-20 22z" class="aku"/></g></svg>`;
+  }
+
+  private bagian: "biota" | "sejarah" = "biota"; private saringJenis: Jenis | "semua" = "semua";
+  /** Jurnal punya dua bagian: penghuni laut dan sejarah. cari dan cariKaram dipanggil kalau anak ingin ditunjukkan arahnya. */
+  async jurnal(p: Progres, di: { x: number; z: number; yaw: number }, cari: (id: IdBiota) => void, cariKaram: (id: IdBangkai) => void) {
+    for (;;) { const lama = this.bagian; await (lama === "biota" ? this.jurnalBiota(p.ditemukan, cari) : this.jurnalSejarah(p.bangkai, di, cariKaram)); if (this.bagian === lama) return; }
+  }
+  private pilihBagian() { return `<div class="bagian" role="group" aria-label="Pilih bagian jurnal"><button data-b="biota" aria-pressed="${this.bagian === "biota"}">Penghuni laut</button><button data-b="sejarah" aria-pressed="${this.bagian === "sejarah"}">Sejarah</button></div>`; }
+  private pasangBagian(e: HTMLElement, tutup: () => void) { e.querySelectorAll<HTMLElement>(".bagian button").forEach((b) => (b.onclick = () => { const k = b.dataset.b as "biota" | "sejarah"; if (k === this.bagian) return; this.bagian = k; tutup(); })); }
+
+  private jurnalSejarah(punya: IdBangkai[], di: { x: number; z: number; yaw: number }, cari: (id: IdBangkai) => void) {
+    const ada = new Set(punya), hitung = (j: Jenis | "semua") => { const d = BANGKAI.filter((b) => j === "semua" || b.jenis === j); return `${d.filter((b) => ada.has(b.id)).length}/${d.length}`; };
+    return this.jendela(`<div class="tirai"><section class="kertas jurnal" role="dialog" aria-label="Jurnal sejarah"><div class="kepala"><h2>Jurnal Nenek</h2><button class="tombol tutup">Tutup</button></div>${this.pilihBagian()}
+      <div class="maju"><div class="rel"><i style="transform:scaleX(${punya.length / BANGKAI.length})"></i></div><span>${punya.length} dari ${BANGKAI.length} bangkai</span></div>${this.peta(ada, di)}
+      <div class="saring"><div class="tab" role="group" aria-label="Pilih jenis">${(["semua", "perang", "kuno", "niaga", "udara"] as const).map((z) => `<button data-z="${z}">${z === "semua" ? "Semua" : NAMA_JENIS[z]}<small>${hitung(z)}</small></button>`).join("")}</div><input type="search" placeholder="Cari nama kapal" aria-label="Cari nama kapal atau pesawat"></div><p class="ket"></p><div class="petak"></div></section></div>`,
+      (e, tutup) => {
+        q(e, ".tutup").onclick = tutup; this.pasangBagian(e, tutup); const petak = q(e, ".petak"), kolom = q<HTMLInputElement>(e, "input");
+        const buka = (id: IdBangkai) => { if (ada.has(id)) void this.kartuBangkai(id, false); else { tutup(); cari(id); } };
+        const isi = () => {
+          const k = kolom.value.trim().toLowerCase(), d = BANGKAI.filter((b) => (this.saringJenis === "semua" || b.jenis === this.saringJenis) && (!k || (ada.has(b.id) && `${b.nama} ${b.lokasi} ${b.tahun}`.toLowerCase().includes(k))));
+          e.querySelectorAll<HTMLElement>(".tab button").forEach((t) => t.setAttribute("aria-pressed", String(t.dataset.z === this.saringJenis)));
+          q(e, ".ket").textContent = k && !d.length ? "Belum ada di jurnalmu. Mungkin bangkai itu masih menunggu ditemukan." : this.saringJenis === "semua" ? "Pilih titik di peta atau gambar gelap untuk minta ditunjukkan arahnya." : KET_JENIS[this.saringJenis] + ".";
+          petak.innerHTML = d.map((b) => `<button data-id="${b.id}" class="sejarah${ada.has(b.id) ? "" : " belum"}"><div class="gambar"><img src="${fotoBangkai(b.id)}" alt="" loading="lazy" decoding="async"><span class="dm">${kataDalam(b.id) || "Belum diketahui"}</span></div><b>${ada.has(b.id) ? b.nama : "Belum ketemu"}</b><small>${ada.has(b.id) ? `${b.tahun}, ${b.lokasi}` : b.petunjuk}</small></button>`).join("");
+        };
+        isi(); kolom.oninput = isi; e.querySelectorAll<HTMLElement>(".tab button").forEach((t) => (t.onclick = () => { t.blur(); this.saringJenis = t.dataset.z as Jenis; isi(); }));
+        petak.onclick = (x) => { const k = (x.target as HTMLElement).closest("button"); if (k) { k.blur(); buka(k.dataset.id as IdBangkai); } }; e.querySelectorAll<SVGElement>(".peta [data-id]").forEach((t) => t.addEventListener("click", () => buka(t.dataset.id as IdBangkai)));
+      });
   }
 
   private saring: Zona | "semua" = "semua";
-  /** cari: dipanggil kalau anak ingin ditunjukkan arah ke biota yang belum ketemu. */
-  jurnal(punya: IdBiota[], cari: (id: IdBiota) => void) {
+  private jurnalBiota(punya: IdBiota[], cari: (id: IdBiota) => void) {
     const ada = new Set(punya), hitung = (z: Zona | "semua") => { const d = BIOTA.filter((b) => z === "semua" || b.zona === z); return `${d.filter((b) => ada.has(b.id)).length}/${d.length}`; };
-    return this.jendela(`<div class="tirai"><section class="kertas jurnal" role="dialog" aria-label="Jurnal"><div class="kepala"><h2>Jurnal Nenek</h2><button class="tombol tutup">Tutup</button></div>
+    return this.jendela(`<div class="tirai"><section class="kertas jurnal" role="dialog" aria-label="Jurnal"><div class="kepala"><h2>Jurnal Nenek</h2><button class="tombol tutup">Tutup</button></div>${this.pilihBagian()}
       <div class="maju"><div class="rel"><i style="transform:scaleX(${punya.length / BIOTA.length})"></i></div><span>${punya.length} dari ${BIOTA.length} halaman</span></div>
       <div class="saring"><div class="tab" role="group" aria-label="Pilih zona">${(["semua", "terang", "senja", "gelap"] as const).map((z) => `<button data-z="${z}">${z === "semua" ? "Semua" : NAMA_ZONA[z]}<small>${hitung(z)}</small></button>`).join("")}</div><input type="search" placeholder="Cari nama hewan" aria-label="Cari nama hewan"></div><p class="ket"></p><div class="petak"></div></section></div>`,
       (e, tutup) => {
-        q(e, ".tutup").onclick = tutup; const petak = q(e, ".petak"), kolom = q<HTMLInputElement>(e, "input");
+        q(e, ".tutup").onclick = tutup; this.pasangBagian(e, tutup); const petak = q(e, ".petak"), kolom = q<HTMLInputElement>(e, "input");
         const isi = () => {
           const k = kolom.value.trim().toLowerCase(), d = BIOTA.filter((b) => (this.saring === "semua" || b.zona === this.saring) && (!k || (ada.has(b.id) && `${b.nama} ${b.latin} ${b.kategori}`.toLowerCase().includes(k))));
           e.querySelectorAll<HTMLElement>(".tab button").forEach((t) => t.setAttribute("aria-pressed", String(t.dataset.z === this.saring)));
@@ -185,7 +248,7 @@ export class UI {
 
   skillBaru(k: Skill) {
     return this.jendela(`<div class="tirai"><section class="kertas skill ${cariBiota(k.dari).zona}" role="dialog" aria-label="${k.nama}"><p class="cap">Kemampuan baru!</p><div class="gambar"><img src="${this.potret[k.dari]}" alt=""></div><h2>${k.nama}</h2><p class="fakta">${k.ket}</p><p class="info">Ditiru dari ${cariBiota(k.dari).nama}. Cara pakai: <b>${caraPakai(k)}</b></p><div class="baris"><button class="tombol">Pasang di Kunang</button></div></section></div>`,
-      (e, tutup) => { q(e, ".tombol").onclick = tutup; if (bacaOtomatis) bacakan(sebut(`Kemampuan baru! ${k.nama}. ${k.ket}`)); });
+      (e, tutup) => { q(e, ".tombol").onclick = tutup; bacakan(sebut(`Kemampuan baru! ${k.nama}. ${k.ket}`), 450); });
   }
 
   kemampuan(punya: IdSkill[]) {
@@ -211,8 +274,9 @@ export class UI {
       <li><b>Pindai</b>Dekati hewan sampai muncul lingkaran, lalu ${sentuh ? "ketuk hewannya atau tombol Pindai" : "klik hewannya, atau tekan <kbd>E</kbd>"}.</li>
       <li><b>Antar aku</b>Tidak tahu jalan? Tekan Antar aku, dan Kunang menyetir sendiri mengikuti panah.</li>${awal ? "" : `
       <li><b>Jurnal</b>Baca lagi semua hewan yang sudah ketemu. Pilih yang belum ketemu supaya panah menunjuk ke sana.</li>
+      <li><b>Sejarah</b>Ada ${BANGKAI.length} bangkai kapal dan pesawat di laut luas. Buka bagian Sejarah di jurnal untuk melihat peta dan memilih tujuan.</li>
       <li><b>Oksigen</b>Terisi lagi di permukaan dan di stasiun bercahaya. Kalau habis, Kunang diantar mengisi dan tidak ada yang hilang.</li>
-      <li><b>Kapal</b>Bosan dengan kapalmu? ${sentuh ? "Buka Menu, tekan Pilih kapal," : "Tekan Kapal"} dan pilih yang lain, kapan saja.</li>`}</ol>
+      <li><b>Kapal</b>Bosan dengan kapalmu? ${sentuh ? "Buka Menu, tekan Pilih kapal," : "Tekan Kapal"} dan pilih yang lain, kapan saja.</li>`}</ol>${awal ? "" : `<p class="info">Suara pembaca dibuat oleh komputer dengan Supertonic 3.</p>`}
       <div class="baris"><button class="tombol">${awal ? "Ayo menyelam" : "Mengerti"}</button></div></section></div>`, (e, tutup) => (q(e, ".tombol").onclick = tutup));
   }
 
@@ -230,7 +294,7 @@ export class UI {
       })), false);
   }
 
-  tamat(jumlah: number) {
-    return this.jendela(`<div class="tirai"><section class="kertas" role="dialog"><h2>Kamu sampai di titik terdalam!</h2><p style="margin-top:12px;font-size:19px">Dari terumbu karang sampai palung, semua yang hidup di laut saling terhubung. ${jumlah === BIOTA.length ? "Jurnal Nenek sudah lengkap." : `Jurnal Nenek terisi ${jumlah} dari ${BIOTA.length} halaman. Masih ada ${BIOTA.length - jumlah} penghuni laut yang menunggu ditemukan.`}</p><p class="info" style="margin-top:12px">Laut dijaga dengan hal kecil: kurangi plastik sekali pakai, buang sampah pada tempatnya, dan jangan menyentuh karang.</p><div class="baris"><button class="tombol">Terus menjelajah</button></div></section></div>`, (e, tutup) => (q(e, ".tombol").onclick = tutup));
+  tamat(jumlah: number, karam: number) {
+    return this.jendela(`<div class="tirai"><section class="kertas" role="dialog"><h2>Kamu sampai di titik terdalam!</h2><p style="margin-top:12px;font-size:19px">Dari terumbu karang sampai palung, semua yang hidup di laut saling terhubung. ${jumlah === BIOTA.length ? "Jurnal Nenek sudah lengkap." : `Jurnal Nenek terisi ${jumlah} dari ${BIOTA.length} halaman. Masih ada ${BIOTA.length - jumlah} penghuni laut yang menunggu ditemukan.`} ${karam < BANGKAI.length ? `Di laut luas, ${BANGKAI.length - karam} bangkai kapal dan pesawat juga menyimpan cerita. Lihat petanya di jurnal, bagian Sejarah.` : ""}</p><p class="info" style="margin-top:12px">Laut dijaga dengan hal kecil: kurangi plastik sekali pakai, buang sampah pada tempatnya, dan jangan menyentuh karang.</p><div class="baris"><button class="tombol">Terus menjelajah</button></div></section></div>`, (e, tutup) => (q(e, ".tombol").onclick = tutup));
   }
 }

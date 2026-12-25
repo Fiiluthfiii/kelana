@@ -117,7 +117,7 @@ export const RUNDUK = { value: 1 };
 export const KAPAL = { value: new THREE.Vector3(0, -6, 0) };
 
 /** Peta bayangan lembut di dasar laut, diisi dunia.ts saat menyebar hiasan. x, z, l, p = letak dan ukurannya di dunia. */
-export const BAYANG = { x: -464, z: -338, l: 884, p: 676, tex: new THREE.DataTexture(new Uint8Array(2048 * 1536), 2048, 1536, THREE.RedFormat) };
+export const BAYANG = { x: -728, z: -468, l: 1248, p: 936, tex: new THREE.DataTexture(new Uint8Array(2560 * 1920), 2560, 1920, THREE.RedFormat) };
 BAYANG.tex.magFilter = THREE.LinearFilter; BAYANG.tex.minFilter = THREE.LinearMipmapLinearFilter; BAYANG.tex.generateMipmaps = true; BAYANG.tex.anisotropy = 4;
 
 let derauTex: THREE.DataTexture;
@@ -149,11 +149,22 @@ export interface Gerak {
   pasir?: number;
   /** Rapatnya sisik ikan (0 = kulit polos), basah-mengilapnya kulit, kasarnya permukaan. */
   sisik?: number; kilap?: number; kasar?: number;
+  /** Kulit bangkai: 1 pelat besi berkarat, 2 papan kayu, 3 panel aluminium. */
+  bangkai?: 1 | 2 | 3;
   /** Hiasan: setinggi ini pangkalnya lebih gelap, supaya tampak menapak. */
   teduh?: number;
   /** Hewan tembus pandang: sisa kepekatan di tengah badan. Denyut payung ubur-ubur dan ayunan juntaiannya. */
   tembus?: number; denyut?: number; juntai?: number;
 }
+
+// Sambungan pelat, paku keling, lelehan karat, dan serat papan. Bidang datar memakai arah lain supaya garisnya tidak menumpuk.
+const PELAT = (y: string, z: string, paku: string) => `{ vec3 nA = normalize(cross(dFdx(vAsal), dFdy(vAsal))); vec2 q = abs(nA.y) > .72 ? vAsal.zx : abs(nA.z) > .72 ? vAsal.xy : vAsal.zy; float b = floor(q.y / ${y}); vec2 f = vec2(fract(q.x / ${z} + b * .5), fract(q.y / ${y})), e = min(f, 1. - f) * vec2(${z}, ${y}); float w = max(fwidth(q.x), fwidth(q.y)), pudar = dekat * (1. - smoothstep(.05, .22, w)), garis = smoothstep(.045 + w, .012, min(e.x, e.y));
+  outgoingLight *= 1. - garis * .3 * pudar; outgoingLight *= 1. + smoothstep(.1, .05, abs(e.y - .1)) * .12 * pudar; vec2 pk = vec2(fract(q.x * ${paku}) - .5, (e.y - .11) * ${paku}); outgoingLight *= 1. + (smoothstep(.3, .1, length(pk)) - smoothstep(.42, .3, length(pk + vec2(.05, .1))) * .5) * .5 * dekat * (1. - smoothstep(.015, .06, w)); `;
+const KULIT_BANGKAI = ["",
+  PELAT("1.35", "5.2", "4.5") + `float leleh = texture2D(uDerau, vec2(vAsal.z * .55 + vAsal.x * .3, vAsal.y * .035)).r, bercak = texture2D(uDerau, vec2(vAsal.z, vAsal.y + vAsal.x) * .11).r; outgoingLight *= mix(vec3(1.), mix(vec3(.62, .54, .5), vec3(1.3, 1.02, .82), leleh * .6 + bercak * .55), .7); }`,
+  `{ float coklat = smoothstep(.03, .1, diffuseColor.r - diffuseColor.b) * smoothstep(.5, .3, diffuseColor.r); vec3 nA = normalize(cross(dFdx(vAsal), dFdy(vAsal))); vec2 q = abs(nA.y) > .72 ? vAsal.zx : vAsal.zy; float serat = texture2D(uDerau, vec2(q.x * .05, q.y * 1.1)).r, urat = texture2D(uDerau, vec2(q.x * .16, q.y * 3.7)).a, f = fract(q.y / .36), w = fwidth(q.y), garis = smoothstep(.09 + w, .02, min(f, 1. - f)) * (1. - smoothstep(.06, .2, w)); outgoingLight *= mix(1., (.5 + serat * .75 + urat * .35) * (1. - garis * .45), coklat * dekat); }`,
+  PELAT(".72", "1.15", "7.") + `float kusam = texture2D(uDerau, vec2(vAsal.z + vAsal.x * .4, vAsal.y + vAsal.x) * .16).r; outgoingLight *= .74 + kusam * .55; }`,
+];
 
 /** Lambert supaya ringan di laptop sekolah. mengilap = true hanya buat kapal. */
 export function bahan(g: Gerak = {}, mengilap = false) {
@@ -229,6 +240,7 @@ export function bahan(g: Gerak = {}, mengilap = false) {
             if (uKulit.x > 0.) { vec2 s = vAsal.zy * uKulit.x; float baris = floor(s.y); s.x += mod(baris, 2.) * .5; vec2 c = fract(s) - .5; float r = length(c * vec2(1., .9) + vec2(.22, 0.)), pudar = dekat * (1. - smoothstep(.25, .7, fwidth(s.x) + fwidth(s.y)));
               outgoingLight *= 1. + ((smoothstep(.66, .2, r) - .62) * .42) * pudar; }
             if (uKulit.w > 0.) outgoingLight *= mix(.42, 1., smoothstep(0., uKulit.w, vAsal.y));
+            ${g.bangkai ? `outgoingLight = outgoingLight * 1.3 + diffuseColor.rgb * vec3(.3, .4, .42); ${KULIT_BANGKAI[g.bangkai]}` : ""}
             // kilau basah: dari matahari di atas dan dari arah kamera (lampu kapal)
             vec3 hs = normalize(vp + normalize((viewMatrix * vec4(-.5, 1., .35, 0.)).xyz));
             outgoingLight += outgoingLight * (pow(max(dot(nn, hs), 0.), 34.) * 1.7 + pow(max(dot(nn, vp), 0.), 60.) * .5) * uKulit.y + vec3(.5, .7, .75) * pow(max(dot(nn, hs), 0.), 70.) * uKulit.y * .16 * smoothstep(-120., -10., vDunia.y);
@@ -242,7 +254,7 @@ export function bahan(g: Gerak = {}, mengilap = false) {
           if (redup > .01) outgoingLight += diffuseColor.rgb * vec3(.85, 1., .9) * kaustik(vDunia.xz * .055, uT * .55) * redup * .9 * (1. - naung * .8); }
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => "selam";
+  m.customProgramCacheKey = () => "selam" + (g.bangkai ?? 0);
   return Object.assign(m, { fase });
 }
 export type Bahan = ReturnType<typeof bahan>;

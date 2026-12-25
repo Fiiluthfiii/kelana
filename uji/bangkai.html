@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>Uji bangkai</title><body style="margin:0;background:#2b7f98;font:12px sans-serif;color:#fff"><div id="g" style="display:grid;grid-template-columns:repeat(2,1fr)"></div>
+<script type="module">
+// Melihat model bangkai satu-satu: /uji/bangkai.html?id=perth,houston  (tambah &k=1 untuk satu kolom, &arah=x,y,z untuk sudut lain, &l=1 untuk versi jauh)
+import * as THREE from "three"; import { RESEP, bangunBangkai } from "/src/model-bangkai.ts"; import { bahan } from "/src/bentuk.ts"; import { ringkas, segitiga } from "/src/ringan.ts";
+const q = new URLSearchParams(location.search), ids = q.get("id")?.split(",") ?? Object.keys(RESEP), W = 900, H = 520, r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H, false); r.toneMapping = THREE.NeutralToneMapping; if (q.get("k")) g.style.gridTemplateColumns = `repeat(${q.get("k")},1fr)`;
+const s = new THREE.Scene(); s.background = new THREE.Color(0x2f86a0); s.add(new THREE.HemisphereLight(0xf2ffff, 0x5a88a8, 2.3)); const l = new THREE.DirectionalLight(0xfff2d8, 2.7); l.position.set(3, 5, 4); s.add(l); const lt = new THREE.Mesh(new THREE.CircleGeometry(60, 40).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xcdb98c })); lt.position.y = 40; s.add(lt);
+const k = new THREE.PerspectiveCamera(26, W / H, 0.1, 600), w = window; w.laporan = [];
+for (const id of ids) {
+  const R = RESEP[id], t0 = performance.now(), { geo, letak } = bangunBangkai(id), ms = Math.round(performance.now() - t0), lod = [geo, ringkas(geo, 12000), ringkas(geo, 3200)], m = new THREE.Mesh(q.get("l") ? lod[+q.get("l")] : geo, bahan({ kilap: 0.25, kasar: 0.6, bangkai: R.kulit })); m.material.side = THREE.DoubleSide;
+  const o = new THREE.Group(); o.add(m); m.matrixAutoUpdate = false; m.matrix.copy(letak); o.position.y = 40; s.add(o); o.updateMatrixWorld(true); const c = new THREE.Box3().setFromObject(m, true), u = c.getSize(new THREE.Vector3()), p = c.getCenter(new THREE.Vector3()); p.y = 40 + u.y * 0.32;
+  const a = new THREE.Vector3(...(q.get("arah")?.split(",").map(Number) ?? R.foto ?? [1, 0.45, 0.75])).normalize(); k.position.copy(p).addScaledVector(a, Math.hypot(u.x, u.y, u.z) * (+(q.get("j") ?? 1.32))); k.lookAt(p); r.render(s, k); s.remove(o);
+  const i = new Image(); i.src = r.domElement.toDataURL("image/jpeg", 0.9); i.style = "width:100%;display:block"; const d = document.createElement("div"), info = [id, segitiga(geo), geo.attributes.position.count, lod.map((x) => Math.round(segitiga(x))).join("/"), ms + "ms", [u.x, u.y, u.z].map((v) => v.toFixed(1)).join("×")]; w.laporan.push(info); d.append(i, info.join("  ")); g.append(d);
+}
+w.siap = true;
+</script></body>

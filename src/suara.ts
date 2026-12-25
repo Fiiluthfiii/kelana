@@ -1,4 +1,5 @@
-// Semua suara dibuat langsung oleh browser (WebAudio), tanpa berkas audio.
+// Musik dan efek dibuat langsung oleh browser (WebAudio). Suara pembaca adalah rekaman di public/suara, dibuat dengan uji/rekam.mjs.
+import { kodeSuara } from "./kode-suara";
 import { Orkes, type NamaLagu } from "./musik";
 
 let ctx: AudioContext | null = null;
@@ -44,8 +45,8 @@ function jadwal() {
 }
 export const putarLagu = (n: NamaLagu) => { laguBaru = n; };
 /** Kecilkan musik saat ada yang harus dibaca atau didengar. */
-let pelan = false;
-const aturMusik = () => { if (ctx) musikVol.gain.setTargetAtTime(tanpaMusik ? 0 : pelan ? 0.45 : 1.25, ctx.currentTime, 0.25); };
+let pelan = false, membaca = false;
+const aturMusik = () => { if (ctx) musikVol.gain.setTargetAtTime(tanpaMusik ? 0 : membaca ? 0.2 : pelan ? 0.45 : 1.25, ctx.currentTime, 0.25); };
 export function pelankan(v: boolean) { if (v !== pelan) { pelan = v; aturMusik(); } }
 
 export function aturKedalaman(meter: number) {
@@ -57,7 +58,7 @@ export function gantiSuara() {
   if (bisu) { bisu = false; tanpaMusik = false; } else if (tanpaMusik) bisu = true; else tanpaMusik = true;
   aturMusik();
   if (ctx) induk.gain.setTargetAtTime(bisu ? 0 : 0.5, ctx.currentTime, 0.05);
-  if (bisu) window.speechSynthesis?.cancel();
+  if (bisu) berhentiBaca();
   return bisu ? "Suara mati" : tanpaMusik ? "Tanpa musik" : "Suara nyala";
 }
 
@@ -75,6 +76,7 @@ export const bunyi = {
   pindai: () => nada(700, 0, 0.12, 0.05, "sine", 980),
   temu: () => [523, 659, 784, 1047].forEach((f, i) => nada(f, i * 0.09, 0.5, 0.13, "triangle")),
   salah: () => { nada(240, 0, 0.2, 0.12, "triangle", 190); nada(190, 0.16, 0.3, 0.12, "triangle", 150); },
+  batas: () => { nada(330, 0, 0.22, 0.13, "triangle"); nada(330, 0.28, 0.22, 0.13, "triangle"); nada(247, 0.56, 0.42, 0.13, "triangle"); },
   misi: () => [392, 523, 659, 784, 1047, 1319].forEach((f, i) => nada(f, i * 0.12, 0.9, 0.12, "triangle")),
   mati: () => nada(420, 0, 1.4, 0.18, "sawtooth", 38),
   lampu: () => nada(300, 0, 0.09, 0.08, "square", 420),
@@ -85,13 +87,38 @@ export const bunyi = {
   paus: () => { nada(170, 0, 2.6, 0.2, "sine", 88); nada(92, 2.2, 3, 0.2, "sine", 185); },
 };
 
-export function bacakan(teks: string) {
-  if (bisu || !window.speechSynthesis) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(teks);
-  u.lang = "id-ID"; u.rate = 0.95;
-  const s = speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith("id"));
-  if (s) u.voice = s;
-  speechSynthesis.speak(u);
+// ---------- pembaca ----------
+const pemutar = typeof Audio === "undefined" ? null : new Audio(); let giliran = 0;
+const tandaBaca = (v: boolean) => { if (v !== membaca) { membaca = v; aturMusik(); pendengar?.(v); } };
+if (pemutar) { pemutar.preload = "auto"; pemutar.onended = () => tandaBaca(false); document.addEventListener("visibilitychange", () => { if (document.hidden) berhentiBaca(); }); }
+
+/** Diberi tahu setiap kali pembaca mulai atau berhenti, supaya tulisan tombolnya ikut berubah. */
+let pendengar: ((v: boolean) => void) | null = null, tundaan = 0;
+export const saatBaca = (f: (v: boolean) => void) => { pendengar = f; };
+export const suaraMati = () => bisu;
+// Browser HP hanya mengizinkan suara otomatis dari pemutar yang pernah dipakai saat layar disentuh. Jadi sentuhan pertama memutar rekaman kosong.
+const SENTUH = ["pointerup", "click", "keydown"] as const, HENING = "data:audio/wav;base64,UklGRiwAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQgAAACAgICAgICAgA==";
+function bukaKunci() {
+  if (!pemutar) return; const lepas = () => SENTUH.forEach((n) => document.removeEventListener(n, bukaKunci));
+  if (membaca) { lepas(); return; } pemutar.src = HENING; pemutar.play().then(lepas, (x: unknown) => { if (x instanceof DOMException && x.name === "AbortError") lepas(); });
 }
-export const berhentiBaca = () => window.speechSynthesis?.cancel();
+if (pemutar) SENTUH.forEach((n) => document.addEventListener(n, bukaKunci));
+
+/** Membacakan teks dengan rekaman. Kalau rekamannya gagal dimuat, dipakai suara bawaan perangkat. tunda = beri jeda (ms) supaya tidak bertabrakan dengan bunyi penemuan. */
+export function bacakan(teks: string, tunda = 0) {
+  berhentiBaca(); if (bisu || !pemutar) return;
+  const ini = giliran; tandaBaca(true); if (tunda) tundaan = window.setTimeout(() => mulaiBaca(teks, ini), tunda); else mulaiBaca(teks, ini);
+}
+function mulaiBaca(teks: string, ini: number) {
+  if (ini !== giliran || !pemutar) return; pemutar.src = `${import.meta.env.BASE_URL}suara/${kodeSuara(teks)}.mp3`;
+  pemutar.play().catch((x: unknown) => {
+    if (ini !== giliran) return; // sudah ditutup atau berganti teks
+    if (x instanceof DOMException && x.name === "NotAllowedError") { tandaBaca(false); return; } suaraPerangkat(teks, ini);
+  });
+}
+export function berhentiBaca() { giliran++; clearTimeout(tundaan); pemutar?.pause(); window.speechSynthesis?.cancel(); tandaBaca(false); }
+function suaraPerangkat(teks: string, ini: number) {
+  if (!window.speechSynthesis) { tandaBaca(false); return; }
+  const u = new SpeechSynthesisUtterance(teks), s = speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith("id"));
+  u.lang = "id-ID"; u.rate = 0.95; if (s) u.voice = s; u.onend = u.onerror = () => { if (ini === giliran) tandaBaca(false); }; speechSynthesis.speak(u);
+}

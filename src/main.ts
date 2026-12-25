@@ -51,7 +51,7 @@ async function jalankan() {
   let lalu = performance.now(), jumlah = 0, hitung = 0, tingkat = 1, uji: "naik" | "turun" | "" = "", sebelum = 0, longgar = 0;
   let naikLagi = 0, jedaNaik = 45e3, turunLagi = 0, jedaTurun = 20e3;
   const setel = (v: number) => { rasio = v; ukur(); };
-  const keTingkat = (n: number) => { tingkat = n; pipa.pendar = TANGGA[n].p; pipa.halus = TANGGA[n].halus; setel(TANGGA[n].v); };
+  const keTingkat = (n: number) => { tingkat = n; game.hemat = n === 0 || (n === 1 && LAYAR.sentuh); pipa.pendar = TANGGA[n].p; pipa.halus = TANGGA[n].halus; setel(TANGGA[n].v); };
   const nilai = (rata: number) => {
     if (adegan) { if (rata > 1 / 24 && rasio > 1) setel(Math.max(1, rasio * 0.8)); return; }
     const kini = performance.now(), hasil = uji; uji = "";

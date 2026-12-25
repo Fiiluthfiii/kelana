@@ -64,7 +64,7 @@ export const MISI: Record<Tahap, Misi> = {
     selesai: ["Di sini tidak ada cahaya matahari sama sekali. Bakteri membuat makanan dari zat kimia di air panas, dan semua hidup dari mereka. Namanya kemosintesis.", "Tinggal satu tempat lagi, tempat paling dalam. Lambung Palung sudah siap. Kamu berani?"] },
   palung: { bab: B5, judul: "Titik Paling Dalam", tugas: "Turun ke palung, lalu catat snailfish dan amfipoda raksasa.", pindai: ["snailfish", "amfipod"],
     selesai: ["Kedalaman lebih dari 7.000 meter, dan masih ada yang hidup dengan tenang di sini.", "Nenek tidak pernah sampai ke tempat ini. Tapi hari ini, lewat matamu, Nenek melihatnya."] },
-  tamat: { bab: "Penjelajah Bebas", judul: "Jurnal 108 Halaman", tugas: "Lengkapi semua halaman jurnal. Panah menunjuk ke biota terdekat yang belum ketemu." },
+  tamat: { bab: "Penjelajah Bebas", judul: "Isi Penuh Jurnalnya", tugas: "Kenali semua penghuni laut dan bangkai bersejarah. Panah menunjuk ke yang belum ketemu." },
 };
 
 export const DIALOG = {

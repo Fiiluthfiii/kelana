@@ -1,4 +1,4 @@
--- Tabel game Kelana Laut. Aman dijalankan berulang.
+-- Tabel game Kelana Ilmu. Aman dijalankan berulang.
 -- Tidak ada nama asli, email, atau foto. google_kunci adalah sidik akun Google yang tidak bisa dibalik.
 CREATE TABLE IF NOT EXISTS pemain (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -1,4 +1,4 @@
-// Server Kelana Laut: login Google, simpanan progres, dan papan peringkat. Memakai Request/Response standar, jadi bisa jalan di mana saja.
+// Server Kelana Ilmu: login Google, simpanan progres, dan papan peringkat. Memakai Request/Response standar, jadi bisa jalan di mana saja.
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
 import { namaAcak } from "../src/nama.js";
@@ -65,7 +65,7 @@ export function buatAplikasi(s: Setelan | null) {
       case "GET saya": { const p = await pemain(); return json({ siap: true, pemain: p ? await kartu(p) : null }); }
 
       case "GET peringkat":
-        return json({ daftar: await kueri("SELECT nama, hewan, skor, COALESCE(jsonb_array_length(progres->'ditemukan'), 0) AS halaman FROM pemain WHERE tampil AND skor > 0 ORDER BY skor DESC, skor_pada ASC, id LIMIT 50"), jumlah: (await kueri("SELECT count(*)::int AS n FROM pemain WHERE tampil AND skor > 0"))[0].n }, 200, { "cache-control": "public, max-age=0, s-maxage=15" });
+        return json({ daftar: await kueri("SELECT nama, hewan, skor, COALESCE(jsonb_array_length(progres->'ditemukan'), 0) + COALESCE(jsonb_array_length(progres->'bangkai'), 0) AS halaman FROM pemain WHERE tampil AND skor > 0 ORDER BY skor DESC, skor_pada ASC, id LIMIT 50"), jumlah: (await kueri("SELECT count(*)::int AS n FROM pemain WHERE tampil AND skor > 0"))[0].n }, 200, { "cache-control": "public, max-age=0, s-maxage=15" });
 
       case "PUT progres": {
         const teks = await req.text(); if (teks.length > BATAS_ISI) return galat(413, "terlalu-besar");
