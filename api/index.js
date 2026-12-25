@@ -7694,30 +7694,55 @@ var ALUR = [
 	"palung",
 	"tamat"
 ];
+// src/cerita-ekspedisi.ts
+var EKSPEDISI = [
+	"detektif",
+	"penolong",
+	"arkeolog",
+	"malam",
+	"monster",
+	"gunung",
+	"harta"
+];
 // src/skor.ts
 var POIN = {
 	halaman: 10,
-	misi: 25
+	misi: 25,
+	ekspedisi: 50
 };
 var ID_BIOTA = BIOTA.map((b) => b.id), ID_BANGKAI = BANGKAI.map((b) => b.id);
 /** Jumlah halaman jurnal: biota ditambah bangkai. */
 var halaman = (p) => p.ditemukan.length + p.bangkai.length;
+var ekspedisiSelesai = (p) => EKSPEDISI.filter((id) => (p.ekspedisi[id] ?? 0) >= 5);
+/** Hanya ekspedisi yang dikenal, dengan jumlah bagian yang masuk akal. */
+var rapikan = (f) => {
+	const e = {};
+	for (const id of EKSPEDISI) {
+		const n = Number(f(id));
+		if (Number.isInteger(n) && n > 0) e[id] = Math.min(n, 5);
+	}
+	return e;
+};
+var angka = (x) => Number.isInteger(x) && x > 0 ? Math.min(x, 99999) : 0;
 var kosong = (p) => p.tahap === "cariBadut" && !halaman(p);
-var hitungSkor = (p) => halaman(p) * POIN.halaman + ALUR.indexOf(p.tahap) * POIN.misi;
+var hitungSkor = (p) => halaman(p) * POIN.halaman + ALUR.indexOf(p.tahap) * POIN.misi + ekspedisiSelesai(p).length * POIN.ekspedisi;
 /** Periksa progres yang datang dari luar. Biota yang tidak dikenal atau kembar dibuang. */
 function periksa(x) {
 	const p = x;
 	if (!p || typeof p !== "object" || !Array.isArray(p.ditemukan) || typeof p.id !== "string" || !/^[a-z0-9]{8,40}$/.test(p.id) || !ALUR.includes(p.tahap)) return null;
-	const ada = new Set(p.ditemukan), karam = new Set(Array.isArray(p.bangkai) ? p.bangkai : []), n = Number(p.langkah);
+	const ada = new Set(p.ditemukan), karam = new Set(Array.isArray(p.bangkai) ? p.bangkai : []), n = Number(p.langkah), e = p.ekspedisi && typeof p.ekspedisi === "object" ? p.ekspedisi : {};
 	return {
 		id: p.id,
 		tahap: p.tahap,
 		langkah: Number.isInteger(n) && n >= 0 && n < 32 ? n : 0,
 		ditemukan: ID_BIOTA.filter((id) => ada.has(id)),
-		bangkai: ID_BANGKAI.filter((id) => karam.has(id))
+		bangkai: ID_BANGKAI.filter((id) => karam.has(id)),
+		ekspedisi: rapikan((id) => e[id]),
+		jalan: EKSPEDISI.find((id) => id === p.jalan) ?? null,
+		radio: angka(p.radio)
 	};
 }
-/** Satukan dua progres tanpa ada yang hilang. Hasilnya memakai id milik a. */
+/** Satukan dua progres tanpa ada yang hilang. Hasilnya memakai id milik a, dan ekspedisi yang sedang jalan mengikuti b (yang lebih baru). */
 function gabung(a, b) {
 	const i = ALUR.indexOf(a.tahap), j = ALUR.indexOf(b.tahap), ada = /* @__PURE__ */ new Set([...a.ditemukan, ...b.ditemukan]), karam = /* @__PURE__ */ new Set([...a.bangkai, ...b.bangkai]);
 	const langkah = i > j ? a.langkah : j > i ? b.langkah : a.tahap === "plastik" ? a.langkah | b.langkah : Math.max(a.langkah, b.langkah);
@@ -7726,7 +7751,10 @@ function gabung(a, b) {
 		tahap: i >= j ? a.tahap : b.tahap,
 		langkah,
 		ditemukan: ID_BIOTA.filter((id) => ada.has(id)),
-		bangkai: ID_BANGKAI.filter((id) => karam.has(id))
+		bangkai: ID_BANGKAI.filter((id) => karam.has(id)),
+		ekspedisi: rapikan((id) => Math.max(a.ekspedisi[id] ?? 0, b.ekspedisi[id] ?? 0)),
+		jalan: b.jalan,
+		radio: Math.max(a.radio, b.radio)
 	};
 }
 // server/aplikasi.ts

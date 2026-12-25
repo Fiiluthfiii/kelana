@@ -2,9 +2,12 @@
 import * as THREE from "three";
 import { hd, kepala } from "./hd";
 import { spritePendar } from "./model";
+import type { IdHiasan } from "./cerita-ekspedisi";
+import { gerakKain, modelKain, modelPelampung, modelTiangBendera, modelTopi } from "./model-ekspedisi";
+import { modelBintang, modelLentera, modelRobot, modelSirene } from "./model-ekspedisi-2";
 import { Bentuk, bahan, bola, campur, loft, sirip, tentakel, type V3, type Warna } from "./bentuk";
 
-const { sin, cos, PI, abs } = Math, TAU = PI * 2;
+const { sin, cos, PI, abs, min, max } = Math, TAU = PI * 2;
 
 export type IdKapal = "kunang" | "zamrud" | "layang" | "kilat" | "mutiara" | "capit";
 /** Kelebihan kecil: pengali terhadap nilai biasa. Tidak ada kapal yang punya kekurangan. */
@@ -26,6 +29,15 @@ try { dipakai = ARMADA.find((k) => k.id === localStorage.getItem(KUNCI)) ?? ARMA
 export const kapalDipakai = () => dipakai;
 export const sifatKapal = (): Sifat => ({ ...BIASA, ...dipakai.sifat });
 export function pakaiKapal(id: IdKapal) { dipakai = ARMADA.find((k) => k.id === id)!; try { localStorage.setItem(KUNCI, id); } catch { /* mode privat */ } }
+// Hiasan hadiah ekspedisi. punya = yang sudah didapat, lepas = yang sengaja dilepas anak.
+const KUNCI_HIASAN = "selam-hiasan"; const hiasan = { punya: [] as IdHiasan[], lepas: [] as IdHiasan[] };
+try { const h = JSON.parse(localStorage.getItem(KUNCI_HIASAN) ?? "null"); if (Array.isArray(h?.punya) && Array.isArray(h?.lepas)) Object.assign(hiasan, { punya: h.punya, lepas: h.lepas }); } catch { /* mode privat atau simpanan rusak */ }
+const simpanHiasan = () => { try { localStorage.setItem(KUNCI_HIASAN, JSON.stringify(hiasan)); } catch { /* mode privat */ } };
+export function aturHiasan(punya: IdHiasan[]) { hiasan.punya = punya; simpanHiasan(); }
+export const hiasanDipakai = (id: IdHiasan) => hiasan.punya.includes(id) && !hiasan.lepas.includes(id);
+/** Pasang atau lepas satu hiasan. Hasilnya: sekarang terpasang atau tidak. */
+export function gantiHiasan(id: IdHiasan) { hiasan.lepas = hiasan.lepas.includes(id) ? hiasan.lepas.filter((x) => x !== id) : [...hiasan.lepas, id]; simpanHiasan(); return hiasanDipakai(id); }
+
 /** Naskah ditulis dengan nama Kunang, lalu diganti nama kapal yang sedang dipakai. "Kunang-kunang" si serangga tetap. */
 export const sebut = (teks: string) => teks.replace(/\bKunang\b(?!-)/g, dipakai.nama);
 
@@ -142,6 +154,12 @@ const RANCANG: Record<IdKapal, (rinci: boolean) => Rancang> = {
   },
 };
 
+/** Letak hiasan di tiap kapal. topi: x, y, z, besar, miring. pelampung: x, y, z, besar. bendera: z pangkal tiangnya. */
+const LETAK_HIASAN: Record<IdKapal, { topi: number[]; pelampung: number[]; bendera: number }> = {
+  kunang: { topi: [0, 0.86, 1.75, 0.7, 0.3], pelampung: [1.2, 0.05, 0.35, 0.6], bendera: -1.5 }, zamrud: { topi: [0, 0.86, 1.75, 0.7, 0.3], pelampung: [1.42, 0.2, 0.75, 0.55], bendera: -1.45 },
+  layang: { topi: [0, 0.86, 1.75, 0.7, 0.3], pelampung: [1.18, 0.25, 0.5, 0.55], bendera: -0.9 }, kilat: { topi: [0, 0.86, 1.75, 0.7, 0.3], pelampung: [1.16, 0.15, 0.75, 0.55], bendera: -1.6 },
+  mutiara: { topi: [0, 1.2, 1.25, 0.72, 0.35], pelampung: [1.42, 0.25, -0.4, 0.62], bendera: -0.5 }, capit: { topi: [0, 1.22, 1.45, 0.8, 0.25], pelampung: [1.1, 0.3, -0.5, 0.5], bendera: -1.2 },
+};
 export class Kapal extends THREE.Group {
   readonly moncong = new THREE.Vector3(0, -0.55, 2.35);
   readonly lensa = spritePendar(0xfff0c0, 2.2); pilot?: THREE.Group; jenis: IdKapal = "kunang";
@@ -168,7 +186,7 @@ export class Kapal extends THREE.Group {
       const q = (x: number, y: number, z: number): V3 => [x * k.s, y * k.s + k.y, (z - 1.55) * k.s + k.z];
       d.b.tambah(bola(0.42, 0.45, 0.34, 18), d.baju, q(0, -0.45, 1.6), [0, 0, 0], k.s).tambah(bola(0.36, 0.38, 0.34, 20), 0xc98a5e, q(0, 0.16, 1.68), [0, 0, 0], k.s).tambah(bola(0.4, 0.38, 0.37, 20), 0x2c1b17, q(0, 0.26, 1.58), [0, 0, 0], k.s).pasang(bola(0.045, 0.06, 0.03, 8), 0x140f0f, q(0.13, 0.15, 2.01), [0, 0, 0], [k.s, k.s, k.s]);
     }
-    pasang(d.b.jadi(), cat);
+    this.badan = pasang(d.b.jadi(), cat);
     const kaca = new THREE.Mesh(new THREE.SphereGeometry(0.96, 32, 20, 0, TAU, 0, PI / 2), new THREE.MeshStandardMaterial({ color: 0xa8f0f5, transparent: true, opacity: rinci ? 0.13 : 0.24, roughness: 0.03, depthWrite: false })); kaca.rotation.x = PI / 2; kok.add(kaca);
     // baling-baling
     if (d.baling.length) {
@@ -177,7 +195,22 @@ export class Kapal extends THREE.Group {
     }
     // sirip, sayap, ekor, dan lengan yang bergerak. Sisi kiri cerminan sisi kanan.
     for (const x of d.gerak) for (const s of x.kembar ? [1, -1] : [1]) { const cermin = new THREE.Group(), o = pasang(x.geo, cat, cermin); cermin.scale.x = s; cermin.position.set(x.p[0] * s, x.p[1], x.p[2]); r.add(cermin); this.gerak.push((t) => x.f(o, t)); }
-    this.ekor.position.set(...d.ekor); this.gerak.forEach((f) => f(this.kepak)); if (this.emas) this.emaskan();
+    this.ekor.position.set(...d.ekor); this.gerak.forEach((f) => f(this.kepak)); if (this.emas) this.emaskan(); this.hias();
+  }
+  private badan: THREE.Mesh | null = null; private hiasan = new THREE.Group(); private kain: THREE.Mesh | null = null;
+  /** Pasang hiasan hadiah ekspedisi. Letaknya diukur dari badan kapal, jadi pas di semua bentuk. */
+  hias() {
+    const h = this.hiasan; h.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); h.clear(); this.kain = null; if (!this.badan) return; if (!h.parent) this.add(h);
+    const p = this.badan.geometry.attributes.position, atas = (z0: number, z1: number, x = 0) => { let y = -9, z = (z0 + z1) / 2; for (let i = 0; i < p.count; i++) { const Z = p.getZ(i); if (Z > z0 && Z < z1 && abs(p.getX(i) - x) < 0.3 && p.getY(i) > y) { y = p.getY(i); z = Z; } } return { y, z }; };
+    const taruh = (g: THREE.BufferGeometry, x: number, y: number, z: number, s: number, gerak = {}) => { const m = new THREE.Mesh(g, this.rinci ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }) : bahan({ kilap: 0.5, kasar: 0.1, ...gerak })); m.position.set(x, y, z); m.scale.setScalar(s); m.castShadow = this.rinci; h.add(m); return m; };
+    const T = LETAK_HIASAN[this.jenis];
+    if (hiasanDipakai("topi")) { const m = taruh(modelTopi(), T.topi[0], T.topi[1], T.topi[2], T.topi[3]); m.rotation.x = T.topi[4] ?? 0; }
+    if (hiasanDipakai("pelampung")) for (const s of [1, -1]) taruh(modelPelampung(), s * T.pelampung[0], T.pelampung[1], T.pelampung[2], T.pelampung[3]);
+    if (hiasanDipakai("bendera")) { const a = atas(T.bendera - 0.2, T.bendera + 0.2); taruh(modelTiangBendera(), 0, a.y - 0.08, T.bendera, 1.05); this.kain = taruh(modelKain(), 0, a.y + 1.42, T.bendera - 0.03, 1.05, gerakKain); }
+    if (hiasanDipakai("bintang")) { const a = atas(T.bendera - 0.2, T.bendera + 0.2); if (!hiasanDipakai("bendera")) taruh(modelTiangBendera(), 0, a.y - 0.08, T.bendera, 1.05); taruh(modelBintang(), 0, a.y + 2.4, T.bendera, 0.72); }
+    if (hiasanDipakai("robot")) { let z = 0, y = 9; for (let q = T.bendera + 0.62; q <= T.topi[2] - 0.55; q += 0.08) { const a = max(atas(q - 0.3, q + 0.3).y, atas(q - 0.3, q + 0.3, 0.3).y, atas(q - 0.3, q + 0.3, -0.3).y); if (a > -8 && a < y - 0.02) { y = a; z = q; } } if (y < 9) taruh(modelRobot(), 0, y - 0.05, z, 0.27); } // duduk di bagian punggung yang paling rata, bukan di atas periskop
+    if (hiasanDipakai("lentera")) { const z = T.bendera + 0.45, a = atas(z - 0.25, z + 0.25, -0.5); taruh(modelLentera(), -0.5, a.y - 0.08, z, 0.72).rotation.y = Math.PI; }
+    if (hiasanDipakai("sirene")) { const z = T.bendera + 0.4, a = atas(z - 0.25, z + 0.25, 0.5); taruh(modelSirene(), 0.5, a.y - 0.06, z, 0.62); }
   }
   private kosongkan() {
     this.rangka.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); for (const x of [m.material].flat()) x.dispose(); } }); this.rangka.clear(); this.baling = []; this.gerak = []; this.pilot = undefined;
@@ -186,5 +219,5 @@ export class Kapal extends THREE.Group {
   /** Hadiah jurnal lengkap. */
   emaskan() { this.emas = true; const m = this.cat as THREE.MeshStandardMaterial; m.emissive?.set(0x7a4c00); if ("roughness" in m) m.roughness = 0.16; }
   /** laju: kecepatan kapal, supaya baling-baling dan sirip ikut bergerak cepat. */
-  putar(dt: number, laju: number) { for (const b of this.baling) b.rotation.z += dt * (3 + laju * 1.4); this.kepak += dt * (1.9 + Math.min(laju, 40) * 0.14); for (const f of this.gerak) f(this.kepak); }
+  putar(dt: number, laju: number) { const k = this.kain?.material as { fase?: { value: number } } | undefined; if (k?.fase) k.fase.value += dt * (5 + min(laju, 40) * 0.3); for (const b of this.baling) b.rotation.z += dt * (3 + laju * 1.4); this.kepak += dt * (1.9 + Math.min(laju, 40) * 0.14); for (const f of this.gerak) f(this.kepak); }
 }

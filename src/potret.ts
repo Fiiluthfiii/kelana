@@ -1,7 +1,9 @@
 // Memotret tiap model 3D sekali saat memuat, buat kartu dan jurnal. Sekaligus mengirim modelnya ke GPU supaya tidak ada sendatan saat pertama kali ditemui.
 import * as THREE from "three";
 import { BIOTA, type IdBiota } from "./biota";
+import type { IdBenda } from "./cerita-ekspedisi";
 import { SKALA_TITIK, Tubuh } from "./model";
+import { bendaUtuh } from "./model-ekspedisi";
 
 const L = 640, T = 480;
 const DARI_ATAS: IdBiota[] = ["manta", "paribintik", "parielang", "bintangbiru", "bintangrapuh", "bulubabi"], DARI_DEPAN: IdBiota[] = ["dumbo", "angler", "blobfish", "megamouth", "kepitinglaba", "yeti", "bigfin", "hiumartil", "fangtooth", "kima", "chimaera", "singa", "goblin", "wolffish"];
@@ -25,7 +27,17 @@ export class Studio {
     k.position.copy(c).addScaledVector(arah, j * 1.06); k.updateMatrixWorld(); SKALA_TITIK.value = T / 2 / tan;
     r.render(s, k); s.remove(t);
   }
+  benda(o: THREE.Object3D, arah: THREE.Vector3) {
+    const { r, s, k } = this; o.position.y = 40; s.add(o); const u = new THREE.Box3().setFromObject(o).getBoundingSphere(new THREE.Sphere()); k.position.copy(u.center).addScaledVector(arah.normalize(), (u.radius / Math.sin(THREE.MathUtils.degToRad(13))) * 0.94); k.lookAt(u.center); k.updateMatrixWorld(); r.render(s, k); s.remove(o); o.traverse((x) => { const m = x as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } });
+  }
   siapkan() { this.r.setPixelRatio(1); this.r.setSize(L, T, false); this.r.setClearColor(0, 0); }
+}
+
+/** Foto benda ekspedisi untuk kartu dan hadiah. */
+export function potretBenda(r: THREE.WebGLRenderer) {
+  const st = new Studio(r), hasil = {} as Record<IdBenda | "kamera", string>, V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z); st.siapkan();
+  for (const [id, a] of [["kamera", V(0.5, 0.35, 1)], ["koin", V(0.35, 0.2, 1)], ["mangkuk", V(0.3, 0.75, 1)], ["guci", V(0.3, 0.3, 1)], ["tumpukan", V(0.3, 0.45, 1)], ["botol", V(0.5, 0.15, 1)], ["cangkang", V(0.9, 0.35, 0.7)], ["topi", V(0.9, 0.4, 0.8)], ["pelampung", V(1, 0.15, 0.4)], ["bendera", V(1, 0.1, 0.25)], ["lentera", V(0.35, 0.1, 1)], ["robot", V(0.45, 0.15, 1)], ["sirene", V(0.4, 0.25, 1)], ["bintang", V(0.3, 0.1, 1)], ["gunung", V(0.6, 0.35, 1)], ["peti", V(0.5, 0.4, 1)]] as const) { st.benda(bendaUtuh(id), a); hasil[id] = r.domElement.toDataURL("image/webp", 0.88); }
+  return hasil;
 }
 
 /** Beri browser kesempatan menggambar. Tidak ikut melambat kalau tab sedang di belakang, beda dengan setTimeout. */

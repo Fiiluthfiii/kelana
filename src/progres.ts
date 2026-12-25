@@ -11,7 +11,7 @@ const DARI_V1: Tahap[] = ["cariBadut", "antarBadut", "keSenja", "polaLentera", "
 
 // crypto.randomUUID tidak ada di alamat http biasa (misalnya saat dicoba dari HP lewat Wi-Fi), getRandomValues ada.
 const idBaru = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(16).padStart(2, "0")).join("");
-export const progresBaru = (): Progres => ({ id: idBaru(), tahap: "cariBadut", ditemukan: [], bangkai: [], langkah: 0 });
+export const progresBaru = (): Progres => ({ id: idBaru(), tahap: "cariBadut", ditemukan: [], bangkai: [], langkah: 0, ekspedisi: {}, jalan: null, radio: 0 });
 
 export function muat(): Progres | null {
   try {
@@ -20,7 +20,7 @@ export function muat(): Progres | null {
     const tahap: Tahap | undefined = v3 ? p.tahap : (v2 ? DARI_V2 : DARI_V1)[p.tahap];
     if (!tahap || !ALUR.includes(tahap)) return null;
     // langkah versi lama hanya masih berarti untuk plastik.
-    const hasil = { id: typeof p.id === "string" ? p.id : idBaru(), tahap, langkah: v3 || (v2 && tahap === "plastik") ? Number(p.langkah) || 0 : 0, ditemukan: BIOTA.map((b) => b.id).filter((id: IdBiota) => p.ditemukan.includes(id)), bangkai: p.bangkai };
+    const hasil = { id: typeof p.id === "string" ? p.id : idBaru(), tahap, langkah: v3 || (v2 && tahap === "plastik") ? Number(p.langkah) || 0 : 0, ditemukan: BIOTA.map((b) => b.id).filter((id: IdBiota) => p.ditemukan.includes(id)), bangkai: p.bangkai, ekspedisi: p.ekspedisi, jalan: p.jalan, radio: p.radio };
     return periksa(hasil) ?? periksa({ ...hasil, id: idBaru() });
   } catch { return null; }
 }

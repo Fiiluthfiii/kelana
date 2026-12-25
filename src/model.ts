@@ -393,11 +393,14 @@ function lamun(N: number, helai: number, lebar: number) {
   return b.jadi();
 }
 /** Batu dengan lekuk halus, retakan, dan lumut di bagian atasnya. */
-export const modelBatu = () => {
+/** Bentuk batu saja, untuk ditambahkan ke model lain. */
+export const bentukBatu = () => {
   const g = new THREE.SphereGeometry(1, 26, 18), p = g.attributes.position, v = new THREE.Vector3();
   const lekuk = (x: number, y: number, z: number) => sin(x * 2.1 + 1.3) * cos(z * 2.4 + y) * 0.17 + sin(y * 3.7 + z * 2.9) * 0.08 + abs(sin(x * 4.3 + z * 3.1 + sin(y * 5))) * 0.07 - 0.04;
-  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); v.multiplyScalar(1 + lekuk(v.x, v.y, v.z)); p.setXYZ(i, v.x * 1.1, v.y * 0.68, v.z * 0.92); } g.computeVertexNormals();
-  return new Bentuk().tambah(g, (q, n) => { const r = sin(q.x * 9 + q.y * 7) * sin(q.z * 8 - q.y * 5), b = campur(0x4c5a62, 0x8b9890, n.y * 0.45 + 0.4 + r * 0.18); return n.y > 0.45 + r * 0.25 ? b.lerp(campur(0x5f7f4a, 0xa85f7c, r * 0.8), 0.55) : b; }).jadi();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); v.multiplyScalar(1 + lekuk(v.x, v.y, v.z)); p.setXYZ(i, v.x * 1.1, v.y * 0.68, v.z * 0.92); } g.computeVertexNormals(); return g;
+};
+export const modelBatu = () => {
+  return new Bentuk().tambah(bentukBatu(), (q, n) => { const r = sin(q.x * 9 + q.y * 7) * sin(q.z * 8 - q.y * 5), b = campur(0x4c5a62, 0x8b9890, n.y * 0.45 + 0.4 + r * 0.18); return n.y > 0.45 + r * 0.25 ? b.lerp(campur(0x5f7f4a, 0xa85f7c, r * 0.8), 0.55) : b; }).jadi();
 };
 export function modelSponsKaca() {
   const b = new Bentuk();

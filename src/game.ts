@@ -6,6 +6,7 @@ import { ALUR, DIALOG, MISI, SALAH_POLA, SKILL, type IdSkill, type Tahap } from 
 import type { Cakrawala } from "./hd";
 import { KAPAL, WAKTU, bahan } from "./bentuk";
 import { DASAR, DASAR_PALUNG, Dunia, JEJAK, LANGKAN, RUMAH, tinggi } from "./dunia";
+import { Ekspedisi } from "./ekspedisi";
 import { Karam } from "./karam";
 import { meter } from "./kedalaman";
 import { LAYAR, titik } from "./layar";
@@ -29,27 +30,29 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const sudut = (d: number) => { d %= 2 * PI; return d > PI ? d - 2 * PI : d < -PI ? d + 2 * PI : d; };
 
 type Benda = "spons" | "karang" | "anemon" | "rangka" | "plastik" | "kapalTua" | "jejak";
-type Sasaran = { p: THREE.Vector3; jenis: IdBiota | Benda | "bangkai"; jangkau: number; hewan?: Hewan; ke?: number; m?: THREE.Object3D; karam?: IdBangkai };
+/** nama: tulisan di lingkaran bidik untuk benda ekspedisi (jenis "eks"). */
+export type Sasaran = { p: THREE.Vector3; jenis: IdBiota | Benda | "bangkai" | "eks"; nama?: string; jangkau: number; hewan?: Hewan; ke?: number; m?: THREE.Object3D; karam?: IdBangkai };
 const LABEL: Record<Benda, string> = { spons: "Rumahnya di sini?", karang: "Rumahnya di sini?", anemon: "Rumahnya di sini?", rangka: "Amati jamuan", plastik: "Ambil plastik", kapalTua: "Periksa kapal tua", jejak: "Amati jejak" };
-const bukanBiota = (j: Sasaran["jenis"]): j is Benda | "bangkai" => j === "bangkai" || j in LABEL;
+const TENANG = matchMedia("(prefers-reduced-motion: reduce)");
+const bukanBiota = (j: Sasaran["jenis"]): j is Benda | "bangkai" | "eks" => j === "bangkai" || j === "eks" || j in LABEL;
 /** Badannya tetap tegak, tidak ikut menukik. */
 const TEGAK = new Set<IdBiota>(["dumbo", "kudalaut", "uburbulan", "mahkota", "atolla", "phantom", "sisir", "bloody", "guritakaca", "bigfin", "nautilus"]);
 const MELOMPAT = new Set<IdBiota>(["terbang", "lumba"]);
 interface Hewan { t: Tubuh; id: IdBiota; cara: Cara; rumah: THREE.Vector3; r: THREE.Vector3; cepat: number; p: number; ikut: THREE.Vector3; lari: THREE.Vector3; tarik: number; pos: THREE.Vector3; R: number; bawah: number; dasar: number; peran?: "hilang" | "keluarga" }
 /** tempat: tujuannya sebuah lokasi, bukan sesuatu yang harus dipindai. */
-interface Tuju { p: THREE.Vector3; nama: string; henti: number; id?: IdBiota; karam?: IdBangkai; tempat?: number }
+export interface Tuju { p: THREE.Vector3; nama: string; henti: number; id?: IdBiota; karam?: IdBangkai; tempat?: number }
 
 export class Game {
   readonly dunia = new Dunia();
   readonly kam = new THREE.PerspectiveCamera(58, 1, 0.1, 1200);
   readonly ui: UI; progres: Progres = progresBaru();
   readonly kapal = new Kapal(false, kapalDipakai().id); private sifat = sifatKapal();
-  readonly pos = V(-30, -6, 0); private vel = V(0, 0, 0); yaw = -PI / 2; private belok = 0; private pitch = 0;
+  readonly pos = V(-30, -6, 0); readonly vel = V(0, 0, 0); yaw = -PI / 2; private belok = 0; private pitch = 0;
   oksigen = 100; lampu: "putih" | "merah" | "mati" = "putih"; mode: "judul" | "main" | "akhir" = "judul";
   /** Tinggi gambar dalam piksel, diisi dari main.ts. */
   tinggiPx = 800;
   readonly hewan: Hewan[] = [];
-  readonly karam = new Karam(this.dunia); private bangkai: Sasaran[] = LETAK.map((l) => ({ p: V(l.x, l.y + 5, l.z), jenis: "bangkai", jangkau: 15 + l.L * 0.6, karam: l.id })); private buruKaram: IdBangkai | null = null; private wilayah: IdWilayah | null = null;
+  readonly karam = new Karam(this.dunia); readonly bangkai: Sasaran[] = LETAK.map((l) => ({ p: V(l.x, l.y + 5, l.z), jenis: "bangkai", jangkau: 15 + l.L * 0.6, karam: l.id })); private buruKaram: IdBangkai | null = null; private wilayah: IdWilayah | null = null;
   private nelayan = new Nelayan(this.dunia); private pagar = new Pagar(this.dunia.scene); private awas: { jenis: "dekat" | "tepi" | "dalam"; sisa: number } | null = null;
   /** Mutu gambar sedang diturunkan supaya lancar. Diisi dari main.ts. */
   hemat = false;
@@ -61,12 +64,14 @@ export class Game {
   private gelembung: { s: THREE.Sprite; h: number }[] = []; private zona: Zona | null = null; private pernah = new Set<string>(); private akhirT = 0;
   private naikKam = 0; private fokus = 0; private kunci = 0; private lurus = 0; private sonarT = -9; private gema: THREE.Mesh; private gemaKe: { p: THREE.Vector3; nama: string }[] = [];
   private turboT = -99; private umpanT = -99; private umpanKe: Hewan[] = []; antar = false; private buru: IdBiota | null = null; private incar: IdBiota | null = null; private lamaTahap = 0; private bingkai = 0;
+  /** Adegan ekspedisi: kamera lepas dari kapal, dan kendali berhenti sebentar. */
+  bioskop: { dari: THREE.Vector3; lihat: THREE.Vector3 } | null = null; readonly eks: Ekspedisi;
   private lihat = V(0, 0, 0); private lagu: Zona = "terang"; private besar: THREE.Object3D[] = [];
 
   constructor(private kanvas: HTMLCanvasElement) {
     this.ui = new UI({
       pindai: () => this.mulaiPindai(), lampu: () => this.gantiLampu(), sonar: () => this.sonar(), turbo: () => this.turbo(), umpan: () => this.umpan(), antar: () => this.gantiAntar(),
-      jurnal: () => this.bukaJurnal(), kemampuan: () => void this.ui.kemampuan(SKILL.filter((k) => this.punya(k.id)).map((k) => k.id)), suara: gantiSuara, kapal: () => void this.pilihKapal(),
+      jurnal: () => this.bukaJurnal(), kemampuan: () => void this.ui.kemampuan(SKILL.filter((k) => this.punya(k.id)).map((k) => k.id)), suara: gantiSuara, kapal: () => void this.pilihKapal(), ekspedisi: () => void this.bukaEkspedisi(),
     });
     const s = this.dunia.scene;
     s.add(this.kapal, this.kam);
@@ -90,13 +95,14 @@ export class Game {
     for (let i = 0; i < 36; i++) {
       const b = new THREE.Sprite(new THREE.SpriteMaterial({ map: teksturGelembung(), transparent: true, depthWrite: false, opacity: 0 })); this.gelembung.push({ s: b, h: 0 }); s.add(b);
     }
+    this.eks = new Ekspedisi(this);
   }
 
   punya(id: IdSkill) { return punyaSkill(this.progres, id); }
   private get tahap() { return this.progres.tahap; }
   /** Sudah sampai atau melewati tahap t. */
   private sampai(t: Tahap) { return this.tahap === t || sudahLewat(this.progres, t); }
-  private kenal(id: IdBiota) { return this.progres.ditemukan.includes(id); }
+  kenal(id: IdBiota) { return this.progres.ditemukan.includes(id); }
   private kenalKaram(id: IdBangkai) { return this.progres.bangkai.includes(id); }
 
   private benda() {
@@ -140,10 +146,10 @@ export class Game {
   private kendali() {
     const pakai = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyE", "Space", "KeyC"]);
     addEventListener("keydown", (e) => {
-      if (this.mode !== "main" || this.ui.terbuka || this.sibuk || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (this.mode !== "main" || this.ui.terbuka || this.sibuk || this.bioskop || e.ctrlKey || e.metaKey || e.altKey) return;
       if (pakai.has(e.code)) { e.preventDefault(); this.tombol.add(e.code); }
       if (e.repeat) return;
-      const aksi: Record<string, () => void> = { KeyE: () => this.mulaiPindai(), KeyQ: () => this.gantiLampu(), KeyR: () => this.sonar(), KeyF: () => this.umpan(), KeyG: () => this.gantiAntar(), ShiftLeft: () => this.turbo(), ShiftRight: () => this.turbo(), KeyJ: () => this.bukaJurnal(), KeyK: () => void this.pilihKapal() };
+      const aksi: Record<string, () => void> = { KeyE: () => this.mulaiPindai(), KeyQ: () => this.gantiLampu(), KeyR: () => this.sonar(), KeyF: () => this.umpan(), KeyG: () => this.gantiAntar(), ShiftLeft: () => this.turbo(), ShiftRight: () => this.turbo(), KeyJ: () => this.bukaJurnal(), KeyK: () => void this.pilihKapal(), KeyX: () => void this.bukaEkspedisi() };
       aksi[e.code]?.();
     });
     addEventListener("keyup", (e) => this.tombol.delete(e.code));
@@ -154,7 +160,9 @@ export class Game {
     k.addEventListener("pointerup", (e) => {
       const p = this.penunjuk; if (p?.id !== e.pointerId) return; this.penunjuk = null;
       // Ketukan singkat tepat di hewannya sama dengan tombol Pindai.
-      if (!p.geser && performance.now() - p.t < 350 && this.dipindai) { const l = this.layar(this.dipindai.p), j = titik(e); if (hypot(l.x - j.x, l.y - j.y) < 95) this.mulaiPindai(); }
+      // Benda ekspedisi boleh diketuk langsung, walau lingkarannya sedang di benda lain (misalnya memilih satu dari empat batu).
+      const E = this.eks.kini; if (E && !E.aksi && !p.geser && performance.now() - p.t < 350 && this.mode === "main" && !this.ui.terbuka && !this.sibuk && !this.bioskop) { const j = titik(e), dekat = E.spot.filter((s) => s.p.distanceTo(this.pos) < s.jangkau).map((s) => { const l = this.layar(s.p); return { s, d: hypot(l.x - j.x, l.y - j.y) }; }).sort((a, b) => a.d - b.d)[0]; if (dekat && dekat.d < 80 && dekat.s.p !== this.dipindai?.p) { this.dipindai = dekat.s; this.isiPindai = 0; this.pindaiAktif = true; return; } }
+      const kena = this.eks.kini?.bidik?.p ?? this.dipindai?.p; if (!p.geser && performance.now() - p.t < 350 && kena) { const l = this.layar(kena), j = titik(e); if (hypot(l.x - j.x, l.y - j.y) < 95) this.mulaiPindai(); }
     });
     k.addEventListener("pointercancel", (e) => { if (this.penunjuk?.id === e.pointerId) this.penunjuk = null; });
   }
@@ -174,17 +182,34 @@ export class Game {
   }
   private pakai(id: IdKapal) { pakaiKapal(id); this.sifat = sifatKapal(); this.kapal.ganti(id); }
 
+  // ---------- ekspedisi ----------
+  private async bukaEkspedisi() { if (this.mode !== "main" || this.sibuk || this.bioskop) return; this.tombol.clear(); this.penunjuk = null; await this.eks.pilih(); }
+  mulaiEkspedisi() { this.buru = this.incar = null; this.buruKaram = null; this.antar = false; this.gemaKe = []; this.pindaiAktif = false; }
+  selesaiEkspedisi() { this.antar = false; this.lamaTahap = 0; if (this.mode === "main") this.tampilMisi(); }
+  /** Catat satu biota: halaman baru, kartunya, dan kemampuan yang didapat dari jumlah halaman. */
+  async catatBiota(j: IdBiota, bukaLagi = false) {
+    const baru = !this.kenal(j); if (!baru && !bukaLagi) return false;
+    if (baru) { this.progres.ditemukan.push(j); simpan(this.progres); bunyi.temu(); if (this.buru === j) this.buru = null; this.tampilMisi(); } else bunyi.klik();
+    await this.ui.kartu(j, baru, this.progres.ditemukan.length);
+    if (baru) for (const k of SKILL) if (k.halaman === this.progres.ditemukan.length) { this.dandani(); bunyi.misi(); await this.ui.skillBaru(k); } return baru;
+  }
+  async catatBangkai(id: IdBangkai) {
+    const baru = !this.kenalKaram(id); if (this.buruKaram === id) this.buruKaram = null;
+    if (baru) { this.progres.bangkai.push(id); simpan(this.progres); bunyi.temu(); this.tampilMisi(); } else bunyi.klik(); await this.ui.kartuBangkai(id, baru, this.progres.bangkai.length);
+    if (baru && this.progres.bangkai.length === BANGKAI.length) { bunyi.misi(); this.ui.pesan("Semua 36 bangkai sudah kamu kenal. Kamu penjaga sejarah laut Indonesia!", 9000); }
+  }
+
   // ---------- alur cerita ----------
   async mulai(lama: Progres | null) {
     const pilih = await this.ui.judul(!!lama && (lama.tahap !== "cariBadut" || lama.ditemukan.length > 0 || lama.bangkai.length > 0), (lama?.ditemukan.length ?? 0) + (lama?.bangkai.length ?? 0), () => void this.pilihKapal());
     mulaiSuara(); bunyi.klik(); this.sibuk = true; await this.ui.gelapkan(true);
     this.progres = pilih === "lanjut" && lama ? lama : progresBaru(); if (pilih === "baru") mulaiDariAwal(this.progres);
-    if (this.tahap === "jamuan") { this.progres.tahap = "jejak"; this.progres.langkah = 3; } simpan(this.progres);
+    if (this.tahap === "jamuan") { this.progres.tahap = "jejak"; this.progres.langkah = 3; } simpan(this.progres); this.eks.hias();
     this.taruhDiPangkalan(); this.kam.position.copy(this.pos).add(this.pos.y > -20 && this.pos.x < 0 ? V(13, 4, 0) : V(0, 4, -13)); this.lihat.copy(this.pos);
     if (["polaLentera", "polaKapak", "polaVampir"].includes(this.tahap)) this.lampu = "mati";
     this.mode = "main"; this.ui.tampilHud(true); this.ui.lampu(this.lampu); this.dandani(); this.tampilMisi();
     await new Promise((r) => setTimeout(r, 60)); await this.ui.gelapkan(false); this.sibuk = false;
-    if (pilih === "baru") { await this.ui.dialog(DIALOG.pembuka); await this.ui.cara(true); } else await this.cekMisi();
+    if (pilih === "baru") { await this.ui.dialog(DIALOG.pembuka); await this.ui.cara(true); this.eks.tombol(); } else if (!(await this.eks.lanjutkan())) await this.cekMisi();
   }
 
   /** Titik mulai saat permainan dibuka lagi, dekat dengan misinya. */
@@ -203,7 +228,8 @@ export class Game {
     else { this.pos.set(-30, -6, 0); this.yaw = -PI / 2; }
   }
 
-  private tampilMisi() {
+  tampilMisi() {
+    const e = this.eks?.kini; if (e) { const j = this.eks.judul; this.ui.misi(j.bab, j.judul, e.tugas, e.isi, e.dari); return; }
     const l = this.progres.langkah, T = this.tahap, m = MISI[T]; let isi = 0, dari = 0, tugas = m.tugas;
     if (T === "plastik") { isi = this.jumlahPlastik(); dari = 5; }
     else if (T === "jejak" && l > 0) { isi = l; dari = 3; tugas = l < 3 ? "Ikuti panah ke jejak berikutnya." : "Cari rangka paus, lalu amati."; }
@@ -219,12 +245,14 @@ export class Game {
   private async lanjut(dialog: string[]) {
     const dari = this.tahap; this.ke(ALUR[ALUR.indexOf(dari) + 1]); bunyi.misi(); await this.ui.dialog(dialog);
     for (const k of SKILL) if (k.tahap === dari) await this.ui.skillBaru(k);
+    if (dari === "antarBadut") await this.eks.undang();
     if (this.tahap === "plastik") await this.ui.dialog(DIALOG.plastikMulai);
     if (this.tahap === "tamat") await this.ui.tamat(this.progres.ditemukan.length, this.progres.bangkai.length);
   }
   /** Misi mencatat biota bisa selesai kapan saja, termasuk kalau semuanya sudah pernah ditemukan. */
-  private async cekMisi() {
+  async cekMisi() {
     for (;;) {
+      if (this.eks.kini) return; // ceritanya menunggu sampai ekspedisi selesai
       const m = MISI[this.tahap]; if (!m.pindai || m.pindai.filter((x) => this.kenal(x)).length < (m.butuh ?? m.pindai.length)) return;
       if (this.tahap === "palung") await this.lanjut([...m.selesai!, ...DIALOG.tamat]); else await this.lanjut(m.selesai!);
     }
@@ -274,14 +302,15 @@ export class Game {
     if (!this.punya("merah")) { this.ui.pesan("Kunang baru punya lampu putih."); return; }
     this.lampu = this.lampu === "putih" ? "merah" : "putih"; bunyi.lampu(); this.ui.lampu(this.lampu);
   }
-  private mulaiPindai() { if (this.mode !== "main" || this.ui.terbuka || this.sibuk) return; if (this.dipindai) { this.pindaiAktif = true; this.antar = false; } else this.sekali("kosong", "Dekati hewannya dulu sampai muncul lingkaran, lalu tekan Pindai."); }
+  private mulaiPindai() { if (this.mode !== "main" || this.ui.terbuka || this.sibuk || this.bioskop) return; if (this.eks.tekan()) return; if (this.dipindai) { this.pindaiAktif = true; this.antar = false; } else this.sekali("kosong", "Dekati hewannya dulu sampai muncul lingkaran, lalu tekan Pindai."); }
 
   private async selesaiPindai(s: Sasaran) {
     this.sibuk = true;
     try { await this.prosesPindai(s); } finally { this.sibuk = false; this.pindaiAktif = false; this.tombol.clear(); this.penunjuk = null; }
   }
   private async prosesPindai(s: Sasaran) {
-    const T = this.tahap, j = s.jenis;
+    const T = this.tahap, j = s.jenis, E = this.eks.kini;
+    if (j === "eks") { bunyi.ambil(); E?.terpindai(s); return; }
     if (j === "rangka") { if (T === "jejak" && this.progres.langkah >= 3) await this.jamuan(); return; }
     if (j === "plastik") {
       if (T !== "plastik") return; this.progres.langkah |= 1 << s.ke!; simpan(this.progres); bunyi.ambil(); this.tampilMisi(); const n = this.jumlahPlastik();
@@ -289,9 +318,7 @@ export class Game {
       await this.lanjut(DIALOG.plastikBeres); await this.cekMisi(); return;
     }
     if (j === "bangkai") {
-      const id = s.karam!, baru = !this.kenalKaram(id); if (this.buruKaram === id) this.buruKaram = null;
-      if (baru) { this.progres.bangkai.push(id); simpan(this.progres); bunyi.temu(); this.tampilMisi(); } else bunyi.klik(); await this.ui.kartuBangkai(id, baru, this.progres.bangkai.length);
-      if (baru && this.progres.bangkai.length === BANGKAI.length) { bunyi.misi(); this.ui.pesan("Semua 36 bangkai sudah kamu kenal. Kamu penjaga sejarah laut Indonesia!", 9000); } return;
+      await this.catatBangkai(s.karam!); E?.bangkai(s.karam!); return;
     }
     if (j === "kapalTua") { if (T !== "kapalTua") return; bunyi.lampu(); await this.ui.dialog(DIALOG.rekaman, "Rekaman kapal Senja"); await this.lanjut(DIALOG.kapalTua); await this.cekMisi(); return; }
     if (j === "jejak") { if (T !== "jejak" || s.ke !== this.progres.langkah) return; bunyi.temu(); await this.ui.dialog(DIALOG.jejak[s.ke!]); this.progres.langkah++; simpan(this.progres); this.tampilMisi(); return; }
@@ -300,13 +327,9 @@ export class Game {
       if (j !== "anemon") { bunyi.salah(); this.ui.pesan(j === "spons" ? "Spons ini tidak punya tentakel. Ikan badut tidak akan aman di sini. Coba yang lain, ya." : "Karang ini keras dan tentakelnya kecil sekali. Cari yang tentakelnya panjang."); return; }
       await this.lanjut(DIALOG.misi1); await this.cekMisi(); return;
     }
-    const baru = !this.kenal(j);
-    if (baru) { this.progres.ditemukan.push(j); simpan(this.progres); bunyi.temu(); if (this.buru === j) this.buru = null; this.tampilMisi(); } else bunyi.klik();
+    await this.catatBiota(j, E?.cari !== j); if (E) { E.biota(j); return; } // saksi yang sudah dikenal langsung bicara, tanpa kartunya dibuka lagi
 
     const pola = ({ polaLentera: "lentera", polaKapak: "kapak", polaVampir: "vampir" } as Partial<Record<Tahap, IdBiota>>)[T];
-    await this.ui.kartu(j, baru, this.progres.ditemukan.length);
-    if (baru) for (const k of SKILL) if (k.halaman === this.progres.ditemukan.length) { this.dandani(); bunyi.misi(); await this.ui.skillBaru(k); }
-
     if (T === "cariBadut" && j === "badut") {
       if (s.hewan?.peran === "hilang") await this.lanjut(DIALOG.badutKetemu); else this.ui.pesan("Ini keluarganya! Yang tersesat masih menunggu di tempat lain. Ikuti panah, ya."); return;
     }
@@ -333,14 +356,14 @@ export class Game {
   // ---------- tiap bingkai ----------
   perbarui(dt: number) {
     WAKTU.value += dt; this.bingkai++; const t = WAKTU.value, y = this.pos.y;
-    const bebas = this.mode === "main" && !this.ui.terbuka && !this.sibuk; if (bebas) this.lamaTahap += dt;
+    const bebas = this.mode === "main" && !this.ui.terbuka && !this.sibuk && !this.bioskop; if (bebas) this.lamaTahap += dt;
     this.setir(dt, bebas); this.gerakHewan(dt, t); this.pagar.perbarui(this.pos, this.mode === "main"); if (this.awas && (!bebas || (this.awas.sisa -= dt) <= 0)) { this.awas = null; this.ui.awas(null); }
-    if (this.mode === "main") { this.periksa(dt, bebas); this.kamera(dt); } else if (this.mode === "akhir") this.kameraAkhir(dt);
+    if (this.mode === "main") { this.eks.perbarui(dt, bebas); this.periksa(dt, this.mode === "main" && !this.ui.terbuka && !this.sibuk && !this.bioskop); this.kamera(dt); } else if (this.mode === "akhir") this.kameraAkhir(dt);
     this.cahaya(t); this.buih(dt); aturKedalaman(meter(y));
     if (this.mode !== "judul") { const l = this.lagu, g = 5; // selisih kecil supaya lagu tidak bolak-balik di perbatasan zona
-      this.lagu = y > -90 + (l === "senja" ? g : l === "terang" ? -g : 0) ? "terang" : y > -210 + (l === "gelap" ? g : -g) ? "senja" : "gelap"; putarLagu(this.lagu); pelankan(this.ui.terbuka > 0 || this.mode === "akhir"); }
+      this.lagu = y > -90 + (l === "senja" ? g : l === "terang" ? -g : 0) ? "terang" : y > -210 + (l === "gelap" ? g : -g) ? "senja" : "gelap"; putarLagu(this.eks.kini?.tegang ? "tegang" : this.lagu); pelankan(this.ui.terbuka > 0 || this.mode === "akhir"); }
     const kn = this.kapalNenek; if (kn) { kn.visible = y > -60 && kn.position.distanceTo(this.kam.position) < 85; if (kn.visible) { kn.position.y = ombak(kn.position.x, kn.position.z, t); kn.rotation.z = sin(t * 0.7) * 0.03; kn.gerakkan(t); } }
-    this.nelayan.perbarui(this.kam.position); if (bebas && this.bingkai % 20 === 0 && this.nelayan.dekat(this.pos) < 24) this.sekali("nelayan", "Ada nelayan memancing di atas! Ikannya diambil satu per satu, jadi karang tidak rusak.");
+    this.nelayan.perbarui(this.kam.position); if (bebas && !this.eks.kini && this.bingkai % 20 === 0 && this.nelayan.dekat(this.pos) < 24) this.sekali("nelayan", "Ada nelayan memancing di atas! Ikannya diambil satu per satu, jadi karang tidak rusak.");
     this.karam.perbarui(this.kam.position, this.pos, this.hemat); for (const m of this.besar) m.visible = m.position.distanceTo(this.kam.position) < this.dunia.jarakPandang() + 12;
     SKALA_TITIK.value = this.tinggiPx / 2 / Math.tan(THREE.MathUtils.degToRad(this.kam.fov / 2)); this.dunia.perbarui(t, this.kam, this.tinggiPx);
   }
@@ -397,7 +420,7 @@ export class Game {
   private setirOtomatis() {
     const g = this.tujuan(); if (!g) { this.antar = false; return { maju: 0, belok: 0, naik: 0 }; }
     const dx = g.p.x - this.pos.x, dy = g.p.y + 1 - this.pos.y, dz = g.p.z - this.pos.z, j = hypot(dx, dz), jarak = hypot(j, dy);
-    if (g.tempat ? jarak < g.henti : this.terbidik(g)) { this.antar = false; this.vel.multiplyScalar(0.35); this.ui.pesan("Sampai! Tekan Pindai kalau lingkarannya muncul.", 3500); return { maju: 0, belok: 0, naik: 0 }; }
+    if (g.tempat ? jarak < g.henti : this.terbidik(g)) { this.antar = false; this.vel.multiplyScalar(0.35); if (!this.eks.kini) this.ui.pesan("Sampai! Tekan Pindai kalau lingkarannya muncul.", 3500); return { maju: 0, belok: 0, naik: 0 }; }
     const a = Math.atan2(dx, dz), d = sudut(a - this.yaw);
     // Sudah dekat tapi belum terlihat: samakan tinggi, menghadap, dan mundur sedikit kalau terlalu rapat.
     if (!g.tempat && jarak < g.henti) return { maju: j < g.henti * 0.55 ? -0.35 : 0, belok: j > 1.5 ? clamp(d * 1.6, -1, 1) : 0, naik: clamp((dy - 1) / 5, -0.8, 0.8) };
@@ -408,10 +431,10 @@ export class Game {
   }
 
   private gerakHewan(dt: number, t: number) {
-    const depan = V(sin(this.yaw) * cos(this.pitch), -sin(this.pitch), cos(this.yaw) * cos(this.pitch)), e = V(0, 0, 0), baru = V(0, 0, 0), kam = this.kam.position, takut = this.lampu === "putih" && !this.punya("jubah") && this.pos.y < -88 && this.mode === "main", umpan = t - this.umpanT < 12, jarakKabut = this.dunia.jarakPandang();
+    const depan = V(sin(this.yaw) * cos(this.pitch), -sin(this.pitch), cos(this.yaw) * cos(this.pitch)), e = V(0, 0, 0), baru = V(0, 0, 0), kam = this.kam.position, takut = this.lampu === "putih" && !this.punya("jubah") && this.pos.y < -88 && this.mode === "main", umpan = t - this.umpanT < 12, peran = this.eks.kini?.diperankan ?? null, keKapalAwal = (h: Hewan) => h.pos.distanceTo(this.pos), jarakKabut = this.dunia.jarakPandang();
     Tubuh.bingkaiBaru();
     for (let i = 0; i < this.hewan.length; i++) {
-      const h = this.hewan[i], d = h.pos.distanceTo(kam), dekat = d - h.R < jarakKabut && h.R / d > 0.012; h.t.visible = dekat && d > min(h.R, 3) + 1; if (dekat) h.t.jauh(d > max(42, h.R * 30));
+      const h = this.hewan[i], d = h.pos.distanceTo(kam), dekat = d - h.R < jarakKabut && h.R / d > 0.012; h.t.visible = dekat && d > min(h.R, 3) + 1 && !(h.id === peran && keKapalAwal(h) < 90); if (dekat) h.t.jauh(d > max(42, h.R * 30));
       if (h.cara === "diam") { if (dekat || !h.t.position.y) { h.t.position.copy(h.pos); h.t.gerakkan(dt); } continue; }
       const keKapal = h.pos.distanceTo(this.pos), pelan = this.dipindai?.hewan === h && this.isiPindai > 0 ? 0.12 : keKapal < 42 + h.R && !this.kenal(h.id) ? 0.45 : 1;
       h.p += dt * h.cepat * pelan;
@@ -459,25 +482,25 @@ export class Game {
 
   private periksa(dt: number, bebas: boolean) {
     const T = this.tahap, m = meter(this.pos.y);
-    const z: Zona = m < 200 ? "terang" : m < 1000 ? "senja" : "gelap"; if (z !== this.zona && bebas) { this.zona = z; this.ui.zona(z); }
-    const w = z === "terang" ? wilayahDi(this.pos.x, this.pos.z) : "jurang"; if (w !== this.wilayah && bebas) { const awal = this.wilayah === null; this.wilayah = w; if (!awal && z === "terang") { this.ui.wilayah(w); } }
+    const z: Zona = m < 200 ? "terang" : m < 1000 ? "senja" : "gelap"; if (z !== this.zona && bebas) { this.zona = z; if (!this.eks.kini?.tegang) this.ui.zona(z); } if (this.eks.kini?.tegang) this.ui.tutupWilayah(); // judul wilayah tidak menutupi adegan tegang
+    const w = z === "terang" ? wilayahDi(this.pos.x, this.pos.z) : "jurang"; if (w !== this.wilayah && bebas) { const awal = this.wilayah === null; this.wilayah = w; if (!awal && z === "terang" && !this.eks.kini?.tegang) { this.ui.wilayah(w); } }
     const isi = this.pos.y > -4 || this.stasiun.some((s) => s.distanceTo(this.pos) < 18);
-    if (bebas) { this.oksigen = clamp(this.oksigen + (isi ? 45 : (this.punya("napas") ? -0.16 : -0.32) * this.sifat.napas) * dt, 0, 100); if (this.oksigen < 25 && !isi) this.sekali("oksigen", "Oksigen menipis. Ikuti panah hijau ke tempat isi oksigen, atau naik ke permukaan."); if (this.oksigen > 90) this.pernah.delete("oksigen"); if (this.oksigen <= 0) { void this.tarikNaik(); return; } }
+    const E = this.eks.kini; if (bebas) { this.oksigen = clamp(this.oksigen + (isi ? 45 : (this.punya("napas") ? -0.16 : -0.32) * this.sifat.napas * (E ? (E.tegang ? 0 : 0.5) : 1)) * dt, 0, 100); if (this.oksigen < 25 && !isi) this.sekali("oksigen", "Oksigen menipis. Ikuti panah hijau ke tempat isi oksigen, atau naik ke permukaan."); if (this.oksigen > 90) this.pernah.delete("oksigen"); if (this.oksigen <= 0) { void this.tarikNaik(); return; } }
     this.ui.ukur(m, this.pos.y / DASAR_PALUNG, this.oksigen, this.batas() / DASAR_PALUNG);
-    if (T === "keSenja" && m > 300 && bebas) { this.lampu = "mati"; this.ui.lampu("mati"); bunyi.mati(); this.sibuk = true; void this.lanjut(DIALOG.lampuRusak).then(() => this.cekPola()).finally(() => (this.sibuk = false)); return; }
+    if (T === "keSenja" && m > 300 && bebas && !E) { this.lampu = "mati"; this.ui.lampu("mati"); bunyi.mati(); this.sibuk = true; void this.lanjut(DIALOG.lampuRusak).then(() => this.cekPola()).finally(() => (this.sibuk = false)); return; }
 
     // cari sasaran terdekat yang ada di depan kamera; yang belum dikenal didahulukan
-    let pilih: Sasaran | null = null, skor = 1e9; const v = V(0, 0, 0), jauh = (this.punya("mantis") ? 1.35 : 1) * this.sifat.jangkau, perlu = MISI[T].pindai;
+    let pilih: Sasaran | null = null, skor = 1e9; const v = V(0, 0, 0), jauh = (this.punya("mantis") ? 1.35 : 1) * this.sifat.jangkau, perlu = E ? undefined : MISI[T].pindai;
     const uji = (s: Sasaran, tambahan = 0) => { const d = s.p.distanceTo(this.pos); if (d > s.jangkau) return; v.copy(s.p).project(this.kam); if (v.z > 1 || abs(v.x) > 0.88 || abs(v.y) > 0.95) return; const n = d / s.jangkau + hypot(v.x, v.y) * 0.7 + tambahan - (this.dipindai?.p === s.p ? (this.pindaiAktif ? 3 : 0.35) : 0); if (n < skor) { skor = n; pilih = s; } };
     for (const h of this.hewan) {
-      const j = (15 + h.R * 1.3) * jauh; if (h.pos.distanceTo(this.pos) > j || (h.id === "badut" && T === "antarBadut")) continue;
-      const penting = (T === "cariBadut" && h.peran === "hilang") || h.id === this.buru || (perlu?.includes(h.id) && !this.kenal(h.id)) || (T === "polaLentera" && h.id === "lentera") || (T === "polaKapak" && h.id === "kapak") || (T === "polaVampir" && h.id === "vampir");
+      const j = (15 + h.R * 1.3) * jauh; if (h.pos.distanceTo(this.pos) > j || (h.id === "badut" && T === "antarBadut") || (E && (h.id === E.diperankan || E.tegang))) continue;
+      const penting = h.id === E?.cari || (T === "cariBadut" && h.peran === "hilang") || h.id === this.buru || (perlu?.includes(h.id) && !this.kenal(h.id)) || (T === "polaLentera" && h.id === "lentera") || (T === "polaKapak" && h.id === "kapak") || (T === "polaVampir" && h.id === "vampir");
       uji({ p: h.pos, jenis: h.id, jangkau: j, hewan: h }, penting ? -0.8 : this.kenal(h.id) ? 0.7 : 0);
     }
-    for (const s of this.spot) if (this.aktif(s)) uji(s, -0.9);
+    if (E) { for (const s of E.spot) uji(s, -1.1 - (0.45 * s.p.distanceTo(this.pos)) / s.jangkau); /* arah pandang lebih menentukan daripada jarak */ } else for (const s of this.spot) if (this.aktif(s)) uji(s, -0.9);
     // Bangkai itu panjang: yang dibidik bagian yang paling dekat dengan kapal.
     for (const s of this.bangkai) {
-      const l = letak(s.karam!); if (hypot(l.x - this.pos.x, l.z - this.pos.z) > l.P / 2 + 60) { s.p.set(l.x, l.y + 5, l.z); continue; }
+      const l = letak(s.karam!); if (E?.rahasia === l.id || E?.tegang) continue; if (hypot(l.x - this.pos.x, l.z - this.pos.z) > l.P / 2 + 60) { s.p.set(l.x, l.y + 5, l.z); continue; }
       const a = sin(l.arah), c = cos(l.arah), u = clamp((this.pos.x - l.x) * a + (this.pos.z - l.z) * c, -l.P * 0.36, l.P * 0.36); s.p.set(l.x + a * u, l.y + (l.id === "nanggala" ? 2.5 : min(5, l.L * 0.35)), l.z + c * u);
       if (this.pos.y > batasPindai(l)) {
         if (bebas && !this.antar && !this.kenalKaram(l.id) && jarakBangkai(l, this.pos.x, this.pos.z) < 8) { const d = kataDalam(l.id), di = d ? ` di kedalaman ${d}` : ""; this.sekali("turun" + l.id, l.y < this.batas() - 4 ? `Ada bangkai${di} di bawahmu. Itu terlalu dalam untuk Kunang sekarang.` : `Ada bangkai${di} di bawahmu. Turun lagi supaya bisa memindainya.`); }
@@ -485,25 +508,25 @@ export class Game {
       }
       uji(s, this.buruKaram === s.karam ? -0.8 : this.kenalKaram(s.karam!) ? 0.75 : 0.1);
     }
-    let s = pilih as Sasaran | null;
+    let s = pilih as Sasaran | null; if (E?.aksi) { s = null; this.pindaiAktif = false; this.isiPindai = 0; } // tombol Pindai sedang dipinjam
     // Sasaran yang lepas sebentar dari pandangan tetap diingat selama pemindaian.
     if (this.pindaiAktif && this.dipindai && s?.p !== this.dipindai.p) { this.lepasT += dt; if (this.lepasT < 0.8) s = this.dipindai; } else this.lepasT = 0;
     if (s?.p !== this.dipindai?.p) { this.isiPindai = 0; this.pindaiAktif = this.tombol.has("KeyE"); } this.dipindai = s;
     if (s && bebas) {
       if (this.pindaiAktif) { const l = this.isiPindai; this.isiPindai += (dt * this.sifat.pindai) / (this.punya("mantis") ? 0.45 : 0.8); if (Math.floor(l * 4) !== Math.floor(this.isiPindai * 4)) bunyi.pindai(); }
-      const nama = s.jenis === "bangkai" ? (this.kenalKaram(s.karam!) ? cariBangkai(s.karam!).nama : ["Ada bangkai di sini", kataDalam(s.karam!)].filter(Boolean).join(", ")) : bukanBiota(s.jenis) ? LABEL[s.jenis] : this.kenal(s.jenis) ? cariBiota(s.jenis).nama : "Belum dikenal";
+      const nama = s.jenis === "eks" ? s.nama! : s.jenis === "bangkai" ? (this.kenalKaram(s.karam!) ? cariBangkai(s.karam!).nama : ["Ada bangkai di sini", kataDalam(s.karam!)].filter(Boolean).join(", ")) : bukanBiota(s.jenis) ? LABEL[s.jenis] : this.kenal(s.jenis) ? cariBiota(s.jenis).nama : "Belum dikenal";
       this.ui.sasaran({ ...this.layar(s.p), nama, isi: clamp(this.isiPindai, 0, 1), baru: s.jenis === "bangkai" ? !this.kenalKaram(s.karam!) : bukanBiota(s.jenis) || !this.kenal(s.jenis) });
       if (this.isiPindai >= 1) { this.isiPindai = 0; this.ui.sasaran(null); void this.selesaiPindai(s); }
-    } else this.ui.sasaran(null);
+    } else if (E?.bidik && bebas) this.ui.sasaran({ ...this.layar(E.bidik.p), nama: E.bidik.nama, isi: clamp(E.bidik.isi, 0, 1), baru: E.bidik.siap, warna: E.bidik.warna }); else this.ui.sasaran(null);
 
     const tuju = bebas ? this.tujuan() : null; const kena = !!tuju && (tuju.tempat ? tuju.p.distanceTo(this.pos) < tuju.tempat : this.terbidik(tuju)); this.ui.antar(!!tuju && !kena, this.antar);
     if (!tuju || kena) this.ui.tujuan(null); else this.ui.tujuan({ ...this.layar(tuju.p, true), teks: `${tuju.nama}, ${this.kataJarak(tuju.p)}` });
     const u = WAKTU.value - this.sonarT; this.gema.visible = u < 2.2;
     if (u < 2.2) { this.gema.scale.setScalar(2 + u * 34); (this.gema.material as THREE.ShaderMaterial).uniforms.uK.value = (1 - u / 2.2) * 0.9; }
-    const gema = bebas && u > 0.5 && u < 11 ? this.gemaKe.map((g) => ({ ...this.layar(g.p, true), teks: `${g.nama}, ${this.kataJarak(g.p, this.punya("telinga"))}` })) : [];
+    const gema = bebas && u > 0.5 && u < 11 ? this.gemaKe.map((g) => ({ ...this.layar(g.p, true), teks: `${g.nama}, ${this.kataJarak(g.p, this.punya("telinga"))}` })) : []; if (bebas && E?.gema.length) gema.splice(0, 3, ...E.gema.map((g) => ({ ...this.layar(g.p, true), teks: `${g.nama}, ${this.kataJarak(g.p)}` })));
     if (bebas && this.oksigen < 25 && !isi) { const p = this.stasiun.filter((x) => x.y > this.batas()).sort((a, b) => a.distanceTo(this.pos) - b.distanceTo(this.pos))[0], atas = V(this.pos.x, 0, this.pos.z), ke = p && p.distanceTo(this.pos) < -this.pos.y ? p : atas; gema.splice(0, 3, { ...this.layar(ke, true), teks: "Isi oksigen" }); }
     this.ui.gema(gema); this.ui.jeda("turbo", clamp((WAKTU.value - this.turboT) / 6, 0, 1)); this.ui.jeda("umpan", clamp((WAKTU.value - this.umpanT) / 14, 0, 1));
-    for (const s of this.spot) if (s.m) { s.m.visible = this.aktif(s); s.m.rotation.set(sin(WAKTU.value * 0.5 + s.ke!) * 0.3, WAKTU.value * 0.2 + s.ke!, sin(WAKTU.value * 0.7) * 0.25); }
+    for (const s of this.spot) if (s.m) { s.m.visible = this.aktif(s) && !E; s.m.rotation.set(sin(WAKTU.value * 0.5 + s.ke!) * 0.3, WAKTU.value * 0.2 + s.ke!, sin(WAKTU.value * 0.7) * 0.25); }
     if (bebas && this.lamaTahap > 45 && tuju && !this.antar && tuju.p.distanceTo(this.pos) > 40) this.sekali("antar" + T, "Mau dibantu? Tekan Antar aku, nanti Kunang menyetir sendiri ke arah panah.");
   }
   /** Kalau pola cahayanya sudah pernah dicatat sebelum lampu rusak, tetap perlu dipindai ulang: beri tahu. */
@@ -511,11 +534,13 @@ export class Game {
   private kataJarak(p: THREE.Vector3, tinggiJuga = false) { const d = p.distanceTo(this.pos), dy = p.y - this.pos.y, j = d < 30 ? "sangat dekat" : d < 80 ? "dekat" : "jauh"; return tinggiJuga && abs(dy) > 14 ? `${j} di ${dy > 0 ? "atas" : "bawah"}` : j; }
 
   private terdekat(id: IdBiota) { let r: Hewan | null = null, j = 1e9; for (const h of this.hewan) if (h.id === id) { const d = h.pos.distanceTo(this.pos); if (d < j) { j = d; r = h; } } return r; }
-  private keBiota(id: IdBiota, nama = "Belum dikenal"): Tuju { const h = this.terdekat(id)!, j = (15 + h.R * 1.3) * (this.punya("mantis") ? 1.35 : 1) * this.sifat.jangkau; return { p: h.pos, nama, id, henti: j * 0.62 }; }
+  keBiota(id: IdBiota, nama = "Belum dikenal"): Tuju { const h = this.terdekat(id)!, j = (15 + h.R * 1.3) * (this.punya("mantis") ? 1.35 : 1) * this.sifat.jangkau; return { p: h.pos, nama, id, henti: j * 0.62 }; }
   tujuan(): Tuju | null {
     const T = this.tahap, m = MISI[T], spot = (f: (s: Sasaran) => boolean) => this.spot.filter((s) => f(s) && this.aktif(s)).sort((a, b) => a.p.distanceTo(this.pos) - b.p.distanceTo(this.pos))[0], ke = (s: Sasaran | undefined, nama: string): Tuju | null => (s ? { p: s.p, nama, henti: s.jangkau * 0.62 } : null);
+    if (this.bioskop) return null;
     if (this.buru) return this.keBiota(this.buru, this.kenal(this.buru) ? cariBiota(this.buru).nama : "Yang kamu cari");
     if (this.buruKaram) { const s = this.bangkai.find((b) => b.karam === this.buruKaram)!; return { p: s.p, karam: this.buruKaram, nama: [this.kenalKaram(this.buruKaram) ? cariBangkai(this.buruKaram).nama : "Bangkai misterius", kataDalam(this.buruKaram)].filter(Boolean).join(" di "), henti: s.jangkau * 0.72 }; }
+    if (this.eks.kini) return this.eks.kini.tuju;
     switch (T) {
       case "cariBadut": return { p: this.hewan[0].pos, nama: "Ikan tersesat", henti: 9 };
       // Beri waktu mencari sendiri, lalu panah menunjuk langsung ke anemon.
@@ -544,7 +569,10 @@ export class Game {
 
   // ---------- kamera ----------
   /** Kamera berputar mengelilingi kapal, jadi kapal selalu di garis tengah layar walau sedang belok atau membidik. */
+  /** Guncangan adegan ekspedisi. Hanya memutar kamera sedikit, supaya tidak bikin pusing. */
+  private gempa() { const g = this.eks.kini?.guncang ?? 0; if (g < 0.01 || TENANG.matches) return; const t = WAKTU.value; this.kam.rotateX(sin(t * 31) * 0.011 * g); this.kam.rotateY(sin(t * 27 + 1) * 0.011 * g); this.kam.rotateZ(sin(t * 23 + 2) * 0.014 * g); }
   private kamera(dt: number) {
+    const film = this.bioskop; if (film) { this.kunci = 0; const h = 1 - Math.exp(-2.6 * dt); this.kam.position.lerp(film.dari, h); this.kam.position.y = min(max(this.kam.position.y, tinggi(this.kam.position.x, this.kam.position.z) + 1), -0.9); this.lihat.lerp(film.lihat, h * 1.2); this.kam.lookAt(this.lihat); this.gempa(); this.kam.updateMatrixWorld(); return; }
     const portrait = this.kam.aspect < 0.8 ? 1.3 : 1, naik = this.vel.y / 14, k = this.kam.position, halus = 1 - Math.exp(-3.6 * dt);
     this.fokus = lerp(this.fokus, this.dipindai ? 1 : 0, 1 - Math.exp(-2 * dt));
     const jarak = (14.5 + this.lurus * 3) * portrait, dx = this.pos.x - k.x, dz = this.pos.z - k.z;
@@ -557,7 +585,7 @@ export class Game {
     k.y = max(lerp(k.y, mau, halus), tinggi(k.x, k.z) + 1); if (this.naikKam > 0) { const a = min(-0.9, this.karam.atap(k.x, k.z) + 1.6); if (a > k.y) k.y = lerp(k.y, a, 1 - Math.exp(-7 * this.naikKam * dt)); }
     // Awal adegan berpindah halus, setelah itu arah pandang terkunci ke kapal.
     this.kunci = min(1, this.kunci + dt / 1.5); const arah = V(this.pos.x + sin(a) * 9, this.pos.y + 1.7 + naik * 5, this.pos.z + cos(a) * 9), h = 1 - Math.exp(-4.5 * dt), mendatar = max(h, this.kunci ** 3);
-    this.lihat.set(lerp(this.lihat.x, arah.x, mendatar), lerp(this.lihat.y, arah.y, h), lerp(this.lihat.z, arah.z, mendatar)); this.kam.lookAt(this.lihat); this.kam.updateMatrixWorld();
+    this.lihat.set(lerp(this.lihat.x, arah.x, mendatar), lerp(this.lihat.y, arah.y, h), lerp(this.lihat.z, arah.z, mendatar)); this.kam.lookAt(this.lihat); this.gempa(); this.kam.updateMatrixWorld();
   }
   private kameraAkhir(dt: number) {
     this.akhirT += dt; this.kunci = 0; const a = 0.9 + this.akhirT * 0.05, p = V(this.rangka.x + cos(a) * 34, this.rangka.y + 5, this.rangka.z + sin(a) * 34); p.y = max(p.y, tinggi(p.x, p.z) + 2);
@@ -565,7 +593,7 @@ export class Game {
   }
 
   private cahaya(t: number) {
-    const gelap = THREE.MathUtils.smoothstep(-this.pos.y, 35, 120), k = this.lampu === "mati" ? 0 : lerp(0.06, 1, gelap), merah = this.lampu === "merah", w = merah ? 0xff3a22 : 0xfff0cc;
+    const gelap = max(THREE.MathUtils.smoothstep(-this.pos.y, 35, 120), this.dunia.malam * 0.75), k = this.lampu === "mati" ? 0 : lerp(0.06, 1, gelap), merah = this.lampu === "merah", w = merah ? 0xff3a22 : 0xfff0cc;
     this.senter.color.set(w); const kuat = (this.punya("senter") ? 1.6 : 1) * this.sifat.lampu; this.senter.intensity = k * (merah ? 75 : 50) * kuat; this.senter.distance = (merah ? 50 : 80) * (kuat > 1 ? 1.35 : 1);
     const u = (this.berkas.material as THREE.ShaderMaterial).uniforms; u.uW.value.set(w); u.uK.value = this.mode === "judul" ? 0 : k * (merah ? 0.2 : 0.17);
     this.kapal.lensa.material.color.set(w); this.kapal.lensa.material.opacity = k * 0.75;

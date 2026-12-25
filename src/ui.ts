@@ -9,16 +9,17 @@ import { LETAK, kataDalam, WILAYAH, type IdWilayah } from "./letak-bangkai";
 import { PADANAN, STIK } from "./stik";
 import { garisTepi } from "./tepi";
 import type { Progres } from "./progres";
+import type { IdBenda } from "./cerita-ekspedisi";
 import { akun } from "./akun";
 import { bukaPapan, pojokAkun, yakin } from "./papan";
 import { bacakan, berhentiBaca, bunyi, saatBaca, suaraMati } from "./suara";
 
 const akar = document.getElementById("ui")!;
-function buat<T extends HTMLElement = HTMLElement>(html: string, induk: HTMLElement = akar): T {
+export function buat<T extends HTMLElement = HTMLElement>(html: string, induk: HTMLElement = akar): T {
   const t = document.createElement("template"); t.innerHTML = html.trim();
   const e = t.content.firstElementChild as T; induk.append(e); return e;
 }
-const q = <T extends HTMLElement = HTMLElement>(e: HTMLElement, s: string) => e.querySelector<T>(s)!;
+export const q = <T extends HTMLElement = HTMLElement>(e: HTMLElement, s: string) => e.querySelector<T>(s)!;
 
 const NENEK = `<svg viewBox="0 0 120 120" role="img" aria-label="Nenek Sagara"><path d="M10 120c4-30 24-38 50-38s46 8 50 38z" fill="#d6604d"/><path d="M44 78h32v16q-16 12-32 0z" fill="#b97a50"/><circle cx="60" cy="17" r="13" fill="#ddd9d2"/><ellipse cx="60" cy="50" rx="35" ry="36" fill="#ece9e3"/><ellipse cx="60" cy="58" rx="28" ry="30" fill="#c98a5e"/><path d="M32 52q6-24 28-22 22-2 28 22-12-14-28-13-16-1-28 13z" fill="#ece9e3"/><g fill="none" stroke="#2b3a42" stroke-width="2.6"><circle cx="48" cy="59" r="9.5"/><circle cx="73" cy="59" r="9.5"/><path d="M57.500 58q3-2 6 0"/></g><circle cx="48" cy="60" r="3.200" fill="#201713"/><circle cx="73" cy="60" r="3.200" fill="#201713"/><path d="M49 75q11 10 23 0" fill="none" stroke="#7a3a28" stroke-width="3" stroke-linecap="round"/><path d="M25 58a35 38 0 0 1 70 0" fill="none" stroke="#ffc53d" stroke-width="5"/><rect x="18" y="52" width="11" height="20" rx="5" fill="#e8553f"/><rect x="91" y="52" width="11" height="20" rx="5" fill="#e8553f"/><path d="M24 72q4 18 22 17" fill="none" stroke="#2b3a42" stroke-width="3"/><circle cx="47" cy="89" r="4" fill="#2b3a42"/></svg>`;
 
@@ -29,7 +30,7 @@ const IKON: Record<string, string> = {
 };
 
 type Tombol = "sonar" | "lampu" | "turbo" | "umpan";
-interface Aksi { pindai: () => void; lampu: () => void; sonar: () => void; turbo: () => void; umpan: () => void; antar: () => void; jurnal: () => void; kemampuan: () => void; suara: () => string; kapal: () => void }
+interface Aksi { pindai: () => void; lampu: () => void; sonar: () => void; turbo: () => void; umpan: () => void; antar: () => void; jurnal: () => void; kemampuan: () => void; suara: () => string; kapal: () => void; ekspedisi: () => void }
 const KUNCI_BACA = "selam-bacakan";
 /** Percakapan radio dibacakan sendiri, kecuali pernah dimatikan lewat tombolnya. Kartu penemuan selalu dibacakan. */
 let bacaOtomatis = true; try { bacaOtomatis = localStorage.getItem(KUNCI_BACA) !== "0"; } catch { /* mode privat */ }
@@ -48,26 +49,26 @@ export class UI {
   terbuka = 0;
   private lanjutkan: (() => void) | null = null;
   private hud: HTMLElement; private pesanEl: HTMLElement; private awasEl: HTMLElement; private zonaEl: HTMLElement; private bidik: HTMLElement; private arah: HTMLElement; private arahGema: HTMLElement[]; private kelam: HTMLElement;
-  private pesanTimer = 0; private zonaTimer = 0; private ob: HTMLElement; private jarum: HTMLElement; private batasEl: HTMLElement; private oksigenEl: HTMLElement; private antarEl: HTMLElement; private bidikTeks: HTMLElement; private bidikIsi: SVGElement;
+  private tintaEl: HTMLElement; private takar: HTMLElement; private pinjam: { teks: string; siap: boolean } | null = null; private pesanTimer = 0; private zonaTimer = 0; private ob: HTMLElement; private jarum: HTMLElement; private batasEl: HTMLElement; private oksigenEl: HTMLElement; private antarEl: HTMLElement; private bidikTeks: HTMLElement; private bidikIsi: SVGElement;
 
   constructor(aksi: Aksi) {
     this.hud = buat(`<div hidden>
-      <section class="misi" aria-live="polite"><small></small><h2></h2><p></p><div class="maju" hidden><div class="rel"><i></i></div><span></span></div></section>
+      <section class="misi" aria-live="polite"><small></small><h2></h2><p></p><div class="maju" hidden><div class="rel"><i></i></div><span></span></div><div class="takar" hidden><b></b><div class="rel"><i></i></div></div></section>
       <div class="ukur" aria-hidden="true"><div class="batang"><div class="batas"></div></div><div class="jarum"></div></div>
       <div class="oksigen">Oksigen<div class="rel"><i></i></div></div>
-      <div class="atas"><button class="b-jurnal">Jurnal</button><button class="b-skill">Kemampuan</button><button class="b-kapal">Kapal</button><button class="b-cara">Cara main</button><button class="b-papan" hidden>Peringkat</button><button class="b-suara">Suara nyala</button><button class="b-menu">Menu</button></div>
+      <div class="atas"><button class="b-eks" hidden>Ekspedisi</button><button class="b-jurnal">Jurnal</button><button class="b-skill">Kemampuan</button><button class="b-kapal">Kapal</button><button class="b-cara">Cara main</button><button class="b-papan" hidden>Peringkat</button><button class="b-suara">Suara nyala</button><button class="b-menu">Menu</button></div>
       <div class="tuas" role="application" aria-label="Tuas kemudi: dorong untuk berenang dan berbelok"><div class="alas"><i></i></div></div>
       <div class="alat"><div class="sisi"><button class="umpan" hidden>Pancing<kbd>F</kbd></button><button class="turbo" hidden>Turbo<kbd>Shift</kbd></button><button class="sonar" hidden>Sonar<kbd>R</kbd></button><button class="lampu" hidden>Lampu<kbd>Q</kbd></button></div><div class="selami"><button class="naik"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg>Naik</button><button class="turun">Turun<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button></div><div class="utama"><button class="antar" hidden>Antar aku<kbd>G</kbd></button><button class="pindai">Pindai<kbd>E</kbd></button></div></div></div>`);
     this.bidik = buat(`<div class="bidik" hidden><svg viewBox="0 0 84 84"><circle class="dasar" cx="42" cy="42" r="38"/><circle class="isi" cx="42" cy="42" r="38" pathLength="100" stroke-dasharray="0 100"/></svg><span></span></div>`);
     this.arah = buat(`<div class="arah" hidden><i></i><span></span></div>`); this.arahGema = [0, 1, 2].map(() => buat(`<div class="arah gema" hidden><i></i><span></span></div>`));
     this.zonaEl = buat(`<div class="zona"></div>`);
     const kabar = buat(`<div class="papan-kabar"><div class="awas" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 23 21.500H1z"/><path d="M12 9v6M12 18v.4" class="seru"/></svg><div></div></div><div class="pesan" role="status"></div></div>`); this.awasEl = q(kabar, ".awas"); this.pesanEl = q(kabar, ".pesan");
-    this.kelam = buat(`<div class="kelam"></div>`);
-    this.ob = q(this.hud, ".oksigen"); this.jarum = q(this.hud, ".jarum"); this.batasEl = q(this.hud, ".batas"); this.oksigenEl = q(this.ob, "i"); this.antarEl = q(this.hud, ".antar"); this.bidikTeks = q(this.bidik, "span"); this.bidikIsi = this.bidik.querySelector(".isi")!;
+    this.tintaEl = buat(`<div class="semburan"></div>`); this.kelam = buat(`<div class="kelam"></div>`);
+    this.takar = q(this.hud, ".takar"); this.ob = q(this.hud, ".oksigen"); this.jarum = q(this.hud, ".jarum"); this.batasEl = q(this.hud, ".batas"); this.oksigenEl = q(this.ob, "i"); this.antarEl = q(this.hud, ".antar"); this.bidikTeks = q(this.bidik, "span"); this.bidikIsi = this.bidik.querySelector(".isi")!;
     const ketuk = (s: string, f: () => void) => { const b = q(this.hud, s); b.onclick = () => { b.blur(); if (!this.terbuka) f(); }; };
     // Tombol permainan bereaksi begitu disentuh. Ini juga yang membuatnya jalan selagi jempol lain memegang tuas.
     for (const [s, f] of [[".pindai", aksi.pindai], [".turbo", aksi.turbo], [".lampu", aksi.lampu], [".sonar", aksi.sonar], [".umpan", aksi.umpan], [".antar", aksi.antar]] as const) { const b = q(this.hud, s); b.addEventListener("pointerdown", (e) => { e.preventDefault(); if (!this.terbuka) f(); }); b.onclick = (e) => { b.blur(); if (e.detail === 0 && !this.terbuka) f(); }; }
-    ketuk(".b-jurnal", aksi.jurnal); ketuk(".b-skill", aksi.kemampuan); ketuk(".b-kapal", aksi.kapal); ketuk(".b-cara", () => void this.cara()); ketuk(".b-papan", () => void bukaPapan(this));
+    ketuk(".b-eks", aksi.ekspedisi); ketuk(".b-jurnal", aksi.jurnal); ketuk(".b-skill", aksi.kemampuan); ketuk(".b-kapal", aksi.kapal); ketuk(".b-cara", () => void this.cara()); ketuk(".b-papan", () => void bukaPapan(this));
     const suara = () => (q(this.hud, ".b-suara").textContent = aksi.suara()); ketuk(".b-suara", suara); ketuk(".b-menu", () => void this.menu(suara)); this.kemudi();
     addEventListener("keydown", (e) => {
       if (!this.lanjutkan || e.repeat) return;
@@ -123,9 +124,9 @@ export class UI {
   /** Sejauh mana tombol sudah siap dipakai lagi (0 sampai 1). */
   jeda(k: "turbo" | "umpan", u: number) { pasang(q(this.hud, "." + k), "--siap", u.toFixed(2)); }
   antar(ada: boolean, jalan: boolean) { const b = this.antarEl; b.hidden = !ada; b.classList.toggle("jalan", jalan); const t = jalan ? "Berhenti" : "Antar aku"; if (b.firstChild!.textContent !== t) b.firstChild!.textContent = t; }
-  sasaran(p: { x: number; y: number; nama: string; isi: number; baru: boolean } | null) {
-    this.bidik.hidden = !p; q(this.hud, ".pindai").classList.toggle("siap", !!p?.baru); if (!p) return;
-    this.bidik.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`; pasang(this.bidikTeks, "teks", p.nama); this.bidik.classList.toggle("bawah", p.y < 170);
+  sasaran(p: { x: number; y: number; nama: string; isi: number; baru: boolean; warna?: string } | null) {
+    this.bidik.hidden = !p; q(this.hud, ".pindai").classList.toggle("siap", this.pinjam ? this.pinjam.siap : !!p?.baru); if (!p) return;
+    if (this.bidik.dataset.w !== (p.warna ?? "")) this.bidik.dataset.w = p.warna ?? ""; this.bidik.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`; pasang(this.bidikTeks, "teks", p.nama); this.bidik.classList.toggle("bawah", p.y < 170);
     this.bidikIsi.setAttribute("stroke-dasharray", `${p.isi * 100} 100`); this.bidikIsi.style.opacity = p.isi > 0 ? "1" : "0";
   }
   private tunjuk(a: HTMLElement, p: { x: number; y: number; teks: string } | null) { a.hidden = !p; if (p) { a.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`; pasang(a.lastElementChild as HTMLElement, "teks", p.teks); } }
@@ -134,8 +135,21 @@ export class UI {
   pesan(t: string, lama = 5500) { this.pesanEl.textContent = sebut(t); this.pesanEl.classList.add("tampil"); clearTimeout(this.pesanTimer); this.pesanTimer = window.setTimeout(() => this.pesanEl.classList.remove("tampil"), lama); }
   /** Papan peringatan batas. Tidak hilang sendiri: game yang menutupnya. */
   awas(judul: string | null, teks = "", keras = false) { const e = this.awasEl; e.classList.toggle("tampil", !!judul); this.zonaEl.classList.toggle("tertutup", !!judul); if (!judul) return; e.classList.toggle("keras", keras); const d = e.lastElementChild!, isi = `<b>${judul}</b>${sebut(teks)}`; if (d.innerHTML !== isi) d.innerHTML = isi; }
+  tutupWilayah() { if (this.zonaEl.classList.contains("wilayah")) this.zonaEl.classList.remove("tampil"); }
   zona(z: Zona) { this.zonaEl.classList.remove("wilayah"); this.zonaEl.textContent = NAMA_ZONA[z]; this.zonaEl.classList.add("tampil"); clearTimeout(this.zonaTimer); this.zonaTimer = window.setTimeout(() => this.zonaEl.classList.remove("tampil"), 3200); }
   wilayah(w: IdWilayah) { this.zonaEl.classList.add("wilayah"); this.zonaEl.innerHTML = `${WILAYAH[w].nama}<small>${WILAYAH[w].ket}</small>`; this.zonaEl.classList.add("tampil"); clearTimeout(this.zonaTimer); this.zonaTimer = window.setTimeout(() => this.zonaEl.classList.remove("tampil"), 4200); }
+  // ---------- ekspedisi ----------
+  tombolEkspedisi(ada: boolean, ajak: boolean) { const b = q(this.hud, ".b-eks"); b.hidden = !ada; b.classList.toggle("ajak", ajak); }
+  /** Tombol Pindai dipinjam sebentar, misalnya jadi tombol Gelembung. null: kembalikan. */
+  aksi(a: { teks: string; siap: boolean } | null) { this.pinjam = a; const b = q(this.hud, ".pindai"), t = a?.teks ?? "Pindai"; if (b.firstChild!.textContent !== t) { b.firstChild!.textContent = t; b.classList.toggle("pinjam", !!a); } }
+  /** Takaran kecil di papan misi: pelacak (panas), napas, atau air keruh. */
+  ukuran(nama: string | null, v = 0, jenis: "panas" | "napas" | "keruh" = "panas") { const t = this.takar; t.hidden = !nama; if (!nama) return; pasang(t.firstElementChild as HTMLElement, "teks", nama); t.dataset.j = jenis; pasang(t, "--v", v.toFixed(3)); t.classList.toggle("gawat", jenis === "napas" ? v < 0.3 : jenis === "keruh" && v > 0.7); }
+  babak(kecil: string, besar: string) { const z = this.zonaEl; z.classList.add("wilayah", "tampil"); z.innerHTML = `${besar}<small>${kecil}</small>`; clearTimeout(this.zonaTimer); this.zonaTimer = window.setTimeout(() => z.classList.remove("tampil"), 4200); }
+  /** Layar tersembur tinta, lalu perlahan bersih. */
+  kilat() { const e = buat(`<div class="kilat"></div>`, this.hud.parentElement!); setTimeout(() => e.remove(), 500); }
+  tinta() { const e = this.tintaEl; e.classList.remove("kena"); void e.offsetWidth; e.classList.add("kena"); }
+  /** Pesan yang juga dibacakan, untuk saat anak sedang sibuk menyetir. */
+  ucap(t: string, lama = 5200, suara = t) { this.pesan(t, lama); if (bacaOtomatis) bacakan(sebut(suara)); }
   gelapkan(v: boolean) { this.kelam.classList.toggle("tampil", v); return new Promise<void>((r) => setTimeout(r, 750)); }
 
   /** Buka jendela, tunggu sampai ditutup. */
@@ -148,7 +162,7 @@ export class UI {
     });
   }
 
-  fotoNenek = ""; fotoKapal = {} as Record<IdKapal, string>;
+  fotoNenek = ""; fotoBenda = {} as Record<IdBenda | "kamera", string>; fotoKapal = {} as Record<IdKapal, string>;
   judul(bisaLanjut: boolean, halaman: number, pilihKapal: () => void): Promise<"baru" | "lanjut"> {
     return new Promise((r) => {
       const e = buat(`<main class="judul">${LOGO}<p>Naik kapal selam pilihanmu, kenali ${BIOTA.length} penghuni laut, temukan ${BANGKAI.length} bangkai bersejarah, dan isi kembali jurnal Nenek Sagara.</p>${bisaLanjut ? `<p class="simpanan">Jurnalmu sudah terisi ${halaman} halaman.</p>` : ""}<div class="baris">${bisaLanjut ? `<button class="tombol lanjut">Lanjutkan</button><button class="tombol kedua baru">Mulai dari awal</button>` : `<button class="tombol baru">Mulai menyelam</button>`}<button class="tombol kedua ganti-kapal">Pilih kapal</button></div></main>`); q(e, ".ganti-kapal").onclick = (x) => { (x.currentTarget as HTMLElement).blur(); if (!this.terbuka) pilihKapal(); };
@@ -157,9 +171,10 @@ export class UI {
     });
   }
 
-  async dialog(naskah: string[], nama = "Nenek Sagara") {
+  /** foto: wajah yang bicara, kalau bukan Nenek. */
+  async dialog(naskah: string[], nama = "Nenek Sagara", foto = this.fotoNenek) {
     const baris = naskah.map(sebut);
-    for (let i = 0; i < baris.length; i++) await this.jendela(`<section class="radio" role="dialog" aria-label="Radio: ${nama}"><div class="wajah">${this.fotoNenek ? `<img src="${this.fotoNenek}" alt="">` : NENEK}</div><div><h3>${nama}</h3><p></p><div class="bawah"><button class="suara" aria-pressed="${bacaOtomatis}">${bacaOtomatis ? "Dibacakan" : "Bacakan"}</button><button class="tombol">${i < baris.length - 1 ? "Lanjut" : "Siap!"}</button></div></div></section>`,
+    for (let i = 0; i < baris.length; i++) await this.jendela(`<section class="radio" role="dialog" aria-label="Radio: ${nama}"><div class="wajah">${foto ? `<img src="${foto}" alt="">` : NENEK}</div><div><h3>${nama}</h3><p></p><div class="bawah"><button class="suara" aria-pressed="${bacaOtomatis}">${bacaOtomatis ? "Dibacakan" : "Bacakan"}</button><button class="tombol">${i < baris.length - 1 ? "Lanjut" : "Siap!"}</button></div></div></section>`,
       (e, tutup) => {
         q(e, "p").textContent = baris[i]; e.onclick = tutup; if (bacaOtomatis) bacakan(baris[i]);
         const b = q(e, ".suara"); b.onclick = (x) => { x.stopPropagation(); b.blur(); bacaOtomatis = !bacaOtomatis; try { localStorage.setItem(KUNCI_BACA, bacaOtomatis ? "1" : "0"); } catch { /* mode privat */ } b.textContent = bacaOtomatis ? "Dibacakan" : "Bacakan"; b.setAttribute("aria-pressed", String(bacaOtomatis)); if (bacaOtomatis) bacakan(baris[i]); else berhentiBaca(); };
@@ -274,6 +289,7 @@ export class UI {
       <li><b>Berenang</b>${stik ? "Dorong stik kiri untuk maju dan berbelok. Dorong stik kanan ke atas atau ke bawah untuk naik dan turun." : sentuh ? "Dorong lingkaran di kiri untuk maju dan berbelok. Tahan tombol Naik atau Turun untuk mengatur kedalaman." : "Tahan mouse di layar, dan Kunang menuju ke sana. Bisa juga pakai <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, lalu <kbd>↑</kbd><kbd>↓</kbd> untuk naik dan turun."}</li>
       <li><b>Pindai</b>Dekati hewan sampai muncul lingkaran, lalu ${stik ? `tekan ${t("E")}` : sentuh ? "ketuk hewannya atau tombol Pindai" : "klik hewannya, atau tekan <kbd>E</kbd>"}.</li>
       <li><b>Antar aku</b>Tidak tahu jalan? Tekan ${stik ? t("G") : "Antar aku"}, dan Kunang menyetir sendiri mengikuti panah.</li>${awal ? "" : `
+      <li><b>Ekspedisi</b>Petualangan pendek yang bisa dimainkan kapan saja. Hadiahnya hiasan kapal dan potongan peta Nenek. Tombol Jawab radio memberi misi pendek yang selalu berganti.</li>
       <li><b>Jurnal</b>Baca lagi semua hewan yang sudah ketemu. Pilih yang belum ketemu supaya panah menunjuk ke sana.</li>
       <li><b>Sejarah</b>Ada ${BANGKAI.length} bangkai kapal dan pesawat di laut luas. Buka bagian Sejarah di jurnal untuk melihat peta dan memilih tujuan.</li>
       <li><b>Oksigen</b>Terisi lagi di permukaan dan di stasiun bercahaya. Kalau habis, Kunang diantar mengisi dan tidak ada yang hilang.</li>

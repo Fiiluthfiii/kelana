@@ -1,5 +1,5 @@
 // Musik game: lagu ditulis sebagai not, dimainkan langsung lewat WebAudio. Tiap zona punya lagu sendiri.
-export type NamaLagu = "terang" | "senja" | "gelap";
+export type NamaLagu = "terang" | "senja" | "gelap" | "tegang";
 type Alat = "marimba" | "steel" | "suling" | "bel" | "petik" | "tiptoe";
 interface Bagian { akor: string[]; melodi?: string[]; alat?: Alat; balas?: string[]; alatBalas?: Alat; drum: 0 | 1 | 2; bas: string }
 interface Lagu { bpm: number; ayun: number; bagian: Bagian[]; genjreng: string; suaraAkor: "ukulele" | "pad" | "organ" }
@@ -57,6 +57,17 @@ const LAGU: Record<NamaLagu, Lagu> = {
     { akor: ["Em", "D", "C", "B7"], drum: 1, bas: "1---1-5-1---1-5-", alat: "suling", melodi: [
       "B5 - - - - - G5 - - - E5 - - - - -", "A5 - - - - - F#5 - - - D5 - - - - -", "G5 - - - - - E5 - - - C5 - E5 - G5 -", "F#5 - - - - - - - D#5 - - - B4 - - -"],
       alatBalas: "tiptoe", balas: ["E5 - - B4 - - E5 - - - B4 - E5 - - -", "D5 - - A4 - - D5 - - - A4 - D5 - - -", "C5 - - G4 - - C5 - - - G4 - C5 - - -", "B4 - - F#4 - - B4 - - - D#5 - F#5 - - -"] },
+  ] },
+  // Kejar-kejaran dan penyelamatan: cepat dan berdebar, tapi tetap riang supaya tidak menakutkan.
+  tegang: { bpm: 142, ayun: 0, genjreng: "x--x--x-x--x--x-", suaraAkor: "organ", bagian: [
+    { akor: ["Em", "Em", "C", "D"], drum: 2, bas: "1-1-1-5-1-1-1-8-", alat: "tiptoe", melodi: [
+      "E5 - E5 - G5 - E5 - B5 - - - A5 - G5 -", "E5 - E5 - G5 - E5 - D5 - - - E5 - - -", "C5 - C5 - E5 - G5 - C6 - - - B5 - A5 -", "D5 - F#5 - A5 - D6 - - - C6 - A5 - F#5 -"] },
+    { akor: ["Em", "Em", "Am", "B7"], drum: 2, bas: "1-1-5-1-1-1-8-5-", alat: "petik", melodi: [
+      "B5 - - B5 - - B5 - A5 - G5 - A5 - B5 -", "E6 - - - D6 - B5 - - - G5 - A5 - B5 -", "C6 - - C6 - - C6 - B5 - A5 - B5 - C6 -", "B5 - - A5 - - F#5 - D#5 - F#5 - A5 - B5 -"],
+      alatBalas: "marimba", balas: ["E5 - B4 - E5 - B4 - E5 - B4 - E5 - B4 -", "E5 - B4 - E5 - B4 - E5 - B4 - E5 - B4 -", "A4 - E5 - A4 - E5 - A4 - E5 - A4 - E5 -", "B4 - F#4 - B4 - F#4 - B4 - D#5 - F#5 - A5 -"] },
+    { akor: ["C", "D", "Em", "Em"], drum: 2, bas: "1-1-1-5-1-1-1-8-", alat: "bel", melodi: [
+      "G5 - - - C6 - - - E6 - - - D6 - C6 -", "A5 - - - D6 - - - F#5 - A5 - D6 - - -", "B5 - G5 - E5 - G5 - B5 - G5 - E6 - - -", "D6 - B5 - G5 - B5 - E5 - - - - - - -"],
+      alatBalas: "tiptoe", balas: ["C5 - G4 - C5 - G4 - C5 - G4 - C5 - G4 -", "D5 - A4 - D5 - A4 - D5 - A4 - D5 - A4 -", "E5 - B4 - E5 - B4 - E5 - B4 - E5 - B4 -", "E5 - B4 - E5 - B4 - E5 - G5 - B5 - - -"] },
   ] },
 };
 

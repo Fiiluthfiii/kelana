@@ -43,7 +43,7 @@ async function kirimSekarang(): Promise<boolean> {
 }
 saatDisimpan((p) => {
   if (!akun.pemain || baca(KUNCI_PEMILIK) !== akun.pemain.id || akun.kabar === "lain") return;
-  antre = { ...p, ditemukan: [...p.ditemukan], bangkai: [...p.bangkai] }; if (akun.kabar !== "tertunda") { clearTimeout(timer); timer = window.setTimeout(() => void kirimSekarang(), 1500); }
+  antre = { ...p, ditemukan: [...p.ditemukan], bangkai: [...p.bangkai], ekspedisi: { ...p.ekspedisi } }; if (akun.kabar !== "tertunda") { clearTimeout(timer); timer = window.setTimeout(() => void kirimSekarang(), 1500); }
 });
 addEventListener("online", () => void kirimSekarang());
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") void kirimSekarang(); });

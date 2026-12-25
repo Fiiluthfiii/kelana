@@ -20,6 +20,9 @@ export const RUMAH = { spons: [-50, -52], karang: [-112, -40], anemon: [-118, 38
 /** Langkan tebing tempat kapal tua Nenek bersandar. */
 export const LANGKAN = { x: 36, z: 78, y: -198 };
 /** Jejak di dasar menuju rangka paus, berurutan. */
+/** Lapangan kosong untuk ekspedisi: x, z, jari-jari yang bebas dari karang dan batu. */
+export const LAPANG = { kemah: [-76, -12, 8], cangkang: [-59, 3, 3.5], tinta: [-95, -14, 4.5], bekas: [-80, -31, 4], sarang: [-103, -33, 5], tukar: [-92, -49, 3], batu1: [-82, -64, 9], batu2: [-44, -25, 9], batu3: [-66, 20, 9], penyu: [-182, 92, 9], pasir1: [-506, -128, 4], pasir2: [-520, -114.500, 4], pasir3: [-530.500, -127, 4], pasir4: [-526, -139.500, 4], pasir5: [-511, -142, 4], gua: [-226, 160, 6], kiko: [-270, -20, 11], teluk: [-252, -44, 15], pintu: [-375, -72, 15], taman: [-346, -80, 10] } as const;
+const LAPANGAN: readonly (readonly [number, number, number])[] = Object.values(LAPANG);
 export const JEJAK = [[52, -34], [72, 40], [124, 34]] as const;
 const PUSAT = new THREE.Vector2(90, 0);
 const { sin, cos, hypot, exp } = Math;
@@ -113,7 +116,7 @@ const SUASANA: [number, number, number, number, number][] = [
   [-130, 0x072a58, 0.0145, 0.6, 0.25], [-210, 0x041633, 0.0155, 0.5, 0], [-330, 0x041228, 0.0145, 0.55, 0], [-450, 0x0a0a2a, 0.0165, 0.6, 0],
 ];
 
-const TMP = new THREE.Vector3(), ATAS = new THREE.Vector3(0, 1, 0);
+const MENDUNG = new THREE.Color(0x0b3550), MALAM = new THREE.Color(0x04122e), TMP = new THREE.Vector3(), ATAS = new THREE.Vector3(0, 1, 0);
 
 /** Warna pasir khas tiap wilayah: x, z, jari-jari, warna, kuat. Pasir hitam ada di dekat gunung api Bali dan Ternate. */
 const PASIR = [[-370, -200, 130, 0x555a60, 0.78], [306, 190, 75, 0x50555c, 0.78], [-450, 60, 190, 0xfff0cc, 0.6], [60, -270, 230, 0xb9c4a4, 0.5], [-250, -270, 110, 0xb9c4a4, 0.45], [30, 280, 200, 0xffeccb, 0.5]] as const;
@@ -132,7 +135,7 @@ export class Dunia {
   private salju: THREE.ShaderMaterial; private kunang: THREE.ShaderMaterial;
   private kawanan: { m: THREE.InstancedMesh; pusat: THREE.Vector3; r: number; cepat: number; naik: number; besar: number }[] = [];
   private petak: THREE.InstancedMesh[] = []; private tanah: THREE.Mesh[] = []; private asap: THREE.ShaderMaterial; private bingkai = 0; private lantai: Float32Array[] = [];
-  readonly warna = new THREE.Color();
+  readonly warna = new THREE.Color(); /** 0 cerah, 1 mendung, 2 malam: dipakai adegan ekspedisi. */ gelap = 0; get malam() { return THREE.MathUtils.clamp(this.gelap - 1, 0, 1); }
 
   constructor() {
     const s = this.scene;
@@ -299,7 +302,7 @@ export class Dunia {
     const landai = (x: number, z: number) => { const l = lereng(x, z); return Math.abs(l.dx) + Math.abs(l.dz) < 2.6; };
     // Sisakan ruang di sekitar tiga calon rumah ikan badut.
     const cerobong = modelCerobong();
-    const bebas = (x: number, z: number) => bangkaiDekat(x, z).every((l) => jarakBangkai(l, x, z) > 1.5) && [...Object.values(RUMAH), ...JEJAK, [LANGKAN.x, LANGKAN.z]].every(([a, b]) => hypot(x - a, z - b) > 8) && (x < 150 || CEROBONG.every(([a, b]) => hypot(x - a, z - b) > 5));
+    const bebas = (x: number, z: number) => LAPANGAN.every(([a, b, r]) => Math.abs(x - a) > r || Math.abs(z - b) > r || hypot(x - a, z - b) > r) && bangkaiDekat(x, z).every((l) => jarakBangkai(l, x, z) > 1.5) && [...Object.values(RUMAH), ...JEJAK, [LANGKAN.x, LANGKAN.z]].every(([a, b]) => hypot(x - a, z - b) > 8) && (x < 150 || CEROBONG.every(([a, b]) => hypot(x - a, z - b) > 5));
     const kosong = (x: number, z: number) => batu.every(([a, b, r]) => Math.abs(x - a) > r || Math.abs(z - b) > r || hypot(x - a, z - b) > r), dataran = (x: number, z: number, y: number) => y > -45 && terumbu(x, z) && bebas(x, z) && LAMUN.every(([a, b, r]) => hypot(x - a, z - b) > r - 7) && landai(x, z);
     // Batu ditaruh lebih dulu, lalu karang menghindarinya supaya tidak saling tembus.
     const batu = [...this.sebar(modelBatu(), 260, (x, z, y) => bebas(x, z) && hypot(x - 115, z + 20) > 24 && y < -20, [0.8, 5], 5200, 0, true, [0xffffff, 0xe8d8c8, 0xc8e0e8], { kasar: 1.3, teduh: 0.5 }),
@@ -380,13 +383,14 @@ export class Dunia {
     this.kabut.density = lerp(A[2], B[2], k);
     this.langitCahaya.intensity = lerp(A[3], B[3], k); this.matahari.intensity = lerp(A[4], B[4], k);
     this.langit.visible = !diAir;
+    if (this.gelap > 0.002) { const g = Math.min(1, this.gelap), n = this.malam; this.warna.lerp(MENDUNG, g * 0.85).lerp(MALAM, n * 0.92); this.kabut.density *= 1 + g * 0.45; this.langitCahaya.intensity *= (1 - g * 0.52) * (1 - n * 0.42); this.matahari.intensity *= (1 - g * 0.85) * (1 - n * 0.8); }
     if (!diAir) { this.warna.set(0xf2b98c); this.kabut.density = 0.0016; this.langitCahaya.intensity = 1.9; this.matahari.intensity = 2.8; }
     this.kabut.color.copy(this.warna);
     this.langit.position.copy(kam.position); this.kubah.position.copy(kam.position); this.kubah.visible = diAir;
     this.air.uniforms.uBawah.value = diAir ? 1 : 0; this.air.uniforms.uTebal.value = AIR.tebal.value = this.kabut.density; AIR.warna.value.copy(this.warna);
-    this.bahanSinar.uniforms.uKuat.value = diAir ? exp(y / 38) : 0;
+    this.bahanSinar.uniforms.uKuat.value = diAir ? exp(y / 38) * (1 - Math.min(1, this.gelap) * 0.8) * (1 - this.malam) : 0;
     this.salju.uniforms.uKuat.value = diAir ? lerp(0.22, 0.6, mulus(-y, 40, 200)) : 0;
-    this.kunang.uniforms.uKuat.value = diAir ? mulus(-y, 95, 190) * 1.1 : 0;
+    this.kunang.uniforms.uKuat.value = diAir ? Math.max(mulus(-y, 95, 190) * 1.1, this.malam * 0.8) : 0;
     this.salju.uniforms.uSkala.value = this.kunang.uniforms.uSkala.value = tinggiLayar;
 
     const K = 150, mod = (v: number) => ((v % K) + K) % K;

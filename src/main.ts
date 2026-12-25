@@ -5,7 +5,10 @@ import "./style.css";
 import * as THREE from "three";
 import { Game } from "./game";
 import { AdeganJudul } from "./judul";
-import { potretSemua } from "./potret";
+import { aturHiasan } from "./armada";
+import { INFO } from "./cerita-ekspedisi";
+import { ekspedisiSelesai } from "./skor";
+import { potretBenda, potretSemua } from "./potret";
 import { LAYAR, ukurLayar } from "./layar";
 import { selaraskan } from "./akun";
 import { yakin } from "./papan";
@@ -21,9 +24,9 @@ ui.innerHTML = `<main class="judul muat">${LOGO}<p>Memanggil 108 penghuni laut..
 async function jalankan() {
   const r = new THREE.WebGLRenderer({ canvas: kanvas, antialias: true, alpha: true, powerPreference: "high-performance" });
   r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1;
-  const batang = ui.querySelector<HTMLElement>(".muat i")!, potret = await potretSemua(r, (u) => (batang.style.transform = `scaleX(${u * 0.9})`));
+  const batang = ui.querySelector<HTMLElement>(".muat i")!, potret = await potretSemua(r, (u) => (batang.style.transform = `scaleX(${u * 0.9})`)), fotoBenda = potretBenda(r);
   r.setClearColor(0x46c2c8, 1);
-  const game = new Game(kanvas); game.ui.potret = potret; ui.querySelector(".muat")!.remove(); const stik = new Stik(game.ui);
+  const game = new Game(kanvas); game.ui.potret = potret; game.ui.fotoBenda = fotoBenda; ui.querySelector(".muat")!.remove(); const stik = new Stik(game.ui);
 
   const pipa = new Pipa(r);
   // Layar judul punya adegan sendiri yang digambar langsung ke layar supaya tajam, dibuang begitu permainan mulai.
@@ -86,7 +89,7 @@ async function jalankan() {
     const muat = TANGGA.filter((x) => (ms * (0.45 + 0.55 * (x.v / TANGGA[1].v) ** 2) * (0.7 + x.halus * 0.075)) / (0.7 + TANGGA[1].halus * 0.075) < 20).length - 1; keTingkat(Math.max(1, muat)); lalu = performance.now();
   }
   if (import.meta.env.DEV) Object.assign(window, { __selam: { game, bingkai, r, THREE, nilai, kunciMutu(n: number) { keTingkat(n); naikLagi = turunLagi = Infinity; uji = ""; }, tangga: TANGGA.map((x) => x.v), get mutu() { return [tingkat, rasio, TANGGA[tingkat].halus, pipa.pendar]; }, get adegan() { return adegan; } } });
-  void selaraskan((disini, diakun) => yakin(game.ui, "Gabungkan jurnal?", `Di perangkat ini ada ${disini} halaman jurnal, dan di akunmu ada ${diakun} halaman. Kalau semuanya milikmu, gabungkan saja.`, "Ya, gabungkan", "Pakai yang di akun")).then((p) => game.mulai(p));
+  void selaraskan((disini, diakun) => yakin(game.ui, "Gabungkan jurnal?", `Di perangkat ini ada ${disini} halaman jurnal, dan di akunmu ada ${diakun} halaman. Kalau semuanya milikmu, gabungkan saja.`, "Ya, gabungkan", "Pakai yang di akun")).then((p) => { aturHiasan(p ? ekspedisiSelesai(p).map((id) => INFO[id].hadiah) : []); adegan?.kunang.hias(); return game.mulai(p); });
 }
 
 // Papan nama kapal digambar dengan huruf Grandstander, jadi tunggu hurufnya sebentar.

@@ -20,6 +20,7 @@ Game 3D menjelajah laut untuk belajar 108 biota laut, dari terumbu karang sampai
 | Shift, F, R, Q | Turbo, pancing cahaya, sonar, ganti lampu |
 | J | Jurnal |
 | K | Pilih kapal selam |
+| X | Ekspedisi (terbuka setelah ikan badut pulang) |
 
 Di HP dan tablet game selalu mendatar. Tuas bulat di kiri untuk maju dan berbelok, tombol Naik dan Turun di kanan untuk kedalaman, dan tombol lainnya ada di layar atau di Menu. Oksigen habis tidak menghapus kemajuan.
 
@@ -33,6 +34,9 @@ Di HP dan tablet game selalu mendatar. Tuas bulat di kiri untuk maju dan berbelo
 - `kedalaman.ts`: skala satuan game ke meter. `tepi.ts` dan `pagar.ts`: batas wilayah dan pagar peringatannya
 - `puing.ts`, `model-bangkai.ts`: model 3D bangkai. `rakit-bangkai.ts` menyiapkannya di `pekerja-bangkai.ts` (Web Worker), `karam.ts` memasangnya di laut dan membuat badannya padat
 - `kabut.ts`: warna air menurut arah pandang dan jarak
+- `cerita-ekspedisi.ts`: daftar tujuh ekspedisi, hadiah, peta Nenek, dan naskah Detektif Laut, Tim Penolong, Arkeolog Cilik. `cerita-ekspedisi-2.ts`: naskah Penjelajah Malam, Pemburu Misteri, Tim Siaga, Harta Nenek (terbuka setelah empat potong peta), dan panggilan radio
+- `ekspedisi.ts`: menjalankan ekspedisi per bagian dan menyimpannya. `lakon.ts`: alat menulis cerita (tunggu, jeda, pindai, pelacak, aktor hewan). Tiap ekspedisi ada di `ekspedisi-*.ts`, misi pendek yang selalu berganti ada di `panggilan.ts`
+- `model-ekspedisi.ts` dan `model-ekspedisi-2.ts`: benda 3D ekspedisi. `ui-ekspedisi.ts`: jendela pilihan, papan tersangka, mangkuk, bisikan, lampu, kabel, pintu rahasia, album, peta, dan hadiah
 - `cerita.ts`: 22 tahap cerita, 16 kemampuan, dialog, misi, rantai makanan
 - `armada.ts`: enam kapal selam (bentuk, kelebihan, dan nama yang dipakai di dialog)
 - `habitat.ts`: tempat tinggal dan jumlah tiap biota
@@ -61,6 +65,7 @@ Login Google dan database Neon bersifat pilihan. Cara menyambungkannya ada di [S
 ## Uji (mode dev)
 - `npm run uji:server`: menguji login, progres, dan peringkat tanpa Neon dan Google sungguhan
 - `uji/pilot.js`: `main()` memainkan cerita sampai tamat, `lengkapi()` mencari 108 biota, `sejarah()` mendatangi 36 bangkai. Panggil `amankan()` dulu supaya simpanan di browser tidak tertimpa
+- `uji/pilot.js`: `ekspedisi("detektif")` memainkan satu ekspedisi sampai tamat (`"radio"` untuk satu panggilan radio), `sampai(id, bagian, syarat)` berhenti di adegan tertentu, `jendela("coret")` membuka satu jendela
 - `uji/galeri.html`: lembar foto semua model
 - `uji/kedalaman.js`: `ukurBangkai()` mencocokkan kedalaman tiap bangkai dengan catatan
 - `uji/laju.js`: `laju()` mengukur FPS di tiga zona. Kirim `LUAR` untuk wilayah bangkai

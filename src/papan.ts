@@ -56,7 +56,7 @@ export async function yakin(ui: UI, judul: string, isi: string, ya: string, tida
 
 export function bukaPapan(ui: UI) {
   return ui.jendela(`<div class="tirai"><section class="kertas papan" role="dialog" aria-label="Papan peringkat"><div class="kepala"><h2>Papan Peringkat</h2><button class="tombol tutup">Tutup</button></div>
-    <p class="ket">Halaman jurnal ${POIN.halaman} poin, misi selesai ${POIN.misi} poin. Kalau poinnya sama, yang lebih dulu sampai ada di atas.</p><p class="aku" hidden></p><ol></ol><p class="kabar" role="status">Mengambil peringkat...</p></section></div>`, (e, tutup) => {
+    <p class="ket">Halaman jurnal ${POIN.halaman} poin, misi selesai ${POIN.misi} poin, ekspedisi selesai ${POIN.ekspedisi} poin. Kalau poinnya sama, yang lebih dulu sampai ada di atas.</p><p class="aku" hidden></p><ol></ol><p class="kabar" role="status">Mengambil peringkat...</p></section></div>`, (e, tutup) => {
     q(e, ".tutup").onclick = tutup; const kabar = q(e, ".kabar"), ol = q(e, "ol");
     papan().then(({ daftar, jumlah }) => {
       if (!e.isConnected) return; const p = akun.pemain, aku = q(e, ".aku");

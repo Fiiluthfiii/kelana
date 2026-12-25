@@ -34,9 +34,9 @@ function rapikan(w) {
   while (a < b && !keras(a)) a += J; while (b > a && !keras(b)) b -= J; const o = w.slice(Math.max(0, a - 3 * J), Math.min(w.length, b + 9 * J)); for (let i = 0; i < 220; i++) { o[i] *= i / 220; o[o.length - 1 - i] *= i / 220; } return o;
 }
 /** Teks panjang dibaca per dua atau tiga kalimat, dengan jeda napas di antaranya. */
-async function baca(teks, g) {
+async function baca(teks, g, laju = 0.98) {
   const kal = ucapan(teks).match(/[^.!?]+[.!?]+/g).map((s) => s.trim()), grup = []; for (const k of kal) { const z = grup.at(-1); if (z && grup.length > 1 && (z + k).length < 210) grup[grup.length - 1] = `${z} ${k}`; else grup.push(k); }
-  const bagian = []; for (const [i, k] of grup.entries()) { if (i) bagian.push(new Float32Array(Math.round(SR * 0.34))); bagian.push(await ucap(k, g)); }
+  const bagian = []; for (const [i, k] of grup.entries()) { if (i) bagian.push(new Float32Array(Math.round(SR * 0.34))); bagian.push(await ucap(k, g, 16, laju)); }
   const w = new Float32Array(bagian.reduce((a, b) => a + b.length, 0)); let o = 0; for (const b of bagian) { w.set(b, o); o += b.length; } return w;
 }
 function simpan(w, ke) {
@@ -50,6 +50,6 @@ if (mode === "contoh") {
   for (const s of ["F1", "F2", "F3", "F4", "F5"]) { const g = gaya(s); for (const [i, t] of pilih.entries()) { const a = Date.now(), w = await baca(t, g); simpan(w, join(arah, `${s}-${i}.mp3`)); console.log(s, i, (w.length / SR).toFixed(1) + " detik suara, dibuat", ((Date.now() - a) / 1000).toFixed(1) + " detik"); } }
 } else {
   const g = gaya(arah), [ke, n] = bagian.split("/").map(Number), dir = "public/suara"; mkdirSync(dir, { recursive: true }); const semua = (await naskah()).filter((_, i) => i % n === ke); let baru = 0;
-  for (const t of semua) { const f = join(dir, N.kode(t) + ".mp3"); if (existsSync(f)) continue; const w = await baca(t, g), d = w.length / SR, h = ucapan(t).length / d; simpan(w, f); baru++; if (h < 10 || h > 18.5) console.log("PERIKSA", h.toFixed(1), "huruf/detik:", t.slice(0, 60)); }
+  for (const t of semua) { const f = join(dir, N.kode(t) + ".mp3"); if (existsSync(f)) continue; let w = await baca(t, g), h = (ucapan(t).length * SR) / w.length; if (h > 17.6) { w = await baca(t, g, (0.98 * 16.6) / h); h = (ucapan(t).length * SR) / w.length; } simpan(w, f); baru++; if (h < 10 || h > 18.5) console.log("PERIKSA", h.toFixed(1), "huruf/detik:", t.slice(0, 60)); }
   console.log(`bagian ${bagian}: ${baru} rekaman baru dari ${semua.length}`);
 }
