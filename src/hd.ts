@@ -208,7 +208,7 @@ function lambung() {
 }
 
 export class Cakrawala extends THREE.Group {
-  readonly nenek = new Nenek(); readonly bohlam: number[] = []; private bendera: THREE.Mesh; private radar = new THREE.Group();
+  readonly lebar = lebarKapal; readonly nenek = new Nenek(); readonly bohlam: number[] = []; private bendera: THREE.Mesh; private radar = new THREE.Group();
   constructor() {
     super();
     const lb = new THREE.Mesh(lambung(), hd("lambung")); lb.castShadow = lb.receiveShadow = true; this.add(lb);

@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { BAYANG, WAKTU, bahan, campur, type Gerak } from "./bentuk";
 import { AIR_ARAH } from "./kabut";
+import { AIR, LANGIT_AIR, OMBAK } from "./permukaan";
 import { LETAK, bangkaiDekat, jarakBangkai, luas } from "./letak-bangkai";
 import { ringkas, tingkatan } from "./ringan";
 import { lewatTepi } from "./tepi";
@@ -166,11 +167,11 @@ export class Dunia {
       }` })); this.kubah.renderOrder = -3; this.kubah.frustumCulled = false; s.add(this.kubah);
 
     this.air = new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, transparent: true, fog: false,
+      side: THREE.DoubleSide, transparent: true, depthWrite: false, fog: false, // kedalaman tidak ditulis supaya kapal nelayan bisa tampak samar di balik permukaan
       uniforms: { uT: WAKTU, uKabut: { value: this.warna }, uTebal: { value: 0.01 }, uBawah: { value: 0 } },
-      vertexShader: `uniform float uT; varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position,1.);
-        p.y += sin(p.x*.13+uT)*.32 + sin(p.z*.17+uT*1.2)*.28 + sin((p.x+p.z)*.31+uT*1.7)*.12; w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`,
-      fragmentShader: `uniform float uT, uTebal, uBawah; uniform vec3 uKabut; varying vec3 w; ${AIR_ARAH}
+      vertexShader: `uniform float uT; varying vec3 w; ${OMBAK} void main(){ vec4 p = modelMatrix * vec4(position,1.);
+        p.y += ombak(p.xz, uT); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`,
+      fragmentShader: `uniform float uT, uTebal, uBawah; uniform vec3 uKabut; varying vec3 w; ${AIR_ARAH} ${LANGIT_AIR}
         void main(){ vec3 e = cameraPosition - w; float j = length(e); e /= j; float redam = 1. / (1. + j * .025);
           vec2 g = vec2(cos(w.x*.13+uT)*.05 + cos((w.x+w.z)*.31+uT*1.7)*.05 + cos(w.x*1.1+w.z*.7+uT*2.2)*.1 + cos(w.x*2.3-w.z*1.7-uT*2.6)*.07,
                         cos(w.z*.17+uT*1.2)*.05 + cos((w.x+w.z)*.31+uT*1.7)*.05 + cos(w.z*1.3-w.x*.6+uT*1.9)*.1 + cos(w.z*2.7+w.x*1.2-uT*2.4)*.07) * mix(.35, 1., redam);
@@ -181,8 +182,9 @@ export class Dunia {
             c += vec3(1.,.75,.42) * pow(max(dot(r, normalize(vec3(-1.,.1,.16))), 0.), 90.) * 1.1; a = .93;
           } else {
             float atas = max(-dot(n, e), 0.); float jendela = smoothstep(.5, .9, atas + g.x * .8);
-            c = mix(uKabut * 1.15, vec3(.72,1.,.95), jendela * .85) + vec3(.5,.65,.6) * pow(max(sin(w.x*.7+g.x*22.+uT) * sin(w.z*.7+g.y*22.-uT), 0.), 3.) * .35 * atas;
-            float k = 1. - exp(-pow(j * uTebal, 2.)); c = mix(c, airArah(uKabut, -e), k); a = 1.;
+            float dk = dangkal(); vec3 la = langitAir(uKabut); la *= 1. + (g.x + g.y) * .55 * dk; la += vec3(.5,.6,.55) * smoothstep(.12, .3, g.x - g.y * .4) * .3 * dk * redam; // riak terang supaya terbaca sebagai permukaan
+            c = mix(la, vec3(.72,1.,.95), jendela * .85) + vec3(.5,.65,.6) * pow(max(sin(w.x*.7+g.x*22.+uT) * sin(w.z*.7+g.y*22.-uT), 0.), 3.) * .35 * atas;
+            float k = 1. - exp(-pow(j * uTebal, 2.)); c = mix(c, mix(airArah(uKabut, -e), langitAir(uKabut), .75 * smoothstep(0., mix(.16, .006, smoothstep(-7.5, -1.5, cameraPosition.y)), -e.y)), k); a = 1.; // dari dalam, batasnya melebur
           }
           gl_FragColor = vec4(c, a);
           #include <tonemapping_fragment>
@@ -337,7 +339,7 @@ export class Dunia {
       if (tornado) this.rombongan(perak, l.x - s * l.P * 0.42 + c * 13, l.y + 12, l.z - c * l.P * 0.42 - s * 13, 5.5, 0.62, 130, 13, 1.7);
     }
   }
-  private rombongan(geo: THREE.BufferGeometry, x: number, y: number, z: number, r: number, cepat: number, n: number, naik = 5, besar = 1) {
+  rombongan(geo: THREE.BufferGeometry, x: number, y: number, z: number, r: number, cepat: number, n: number, naik = 5, besar = 1) {
     const m = new THREE.InstancedMesh(geo, bahan({ kepala: 0.3, panjang: 0.8, ekorX: 0.1 }), n); m.frustumCulled = false; m.visible = false; this.scene.add(m); this.kawanan.push({ m, pusat: new THREE.Vector3(x, y, z), r, cepat, naik, besar });
   }
 
@@ -381,7 +383,7 @@ export class Dunia {
     if (!diAir) { this.warna.set(0xf2b98c); this.kabut.density = 0.0016; this.langitCahaya.intensity = 1.9; this.matahari.intensity = 2.8; }
     this.kabut.color.copy(this.warna);
     this.langit.position.copy(kam.position); this.kubah.position.copy(kam.position); this.kubah.visible = diAir;
-    this.air.uniforms.uBawah.value = diAir ? 1 : 0; this.air.uniforms.uTebal.value = this.kabut.density;
+    this.air.uniforms.uBawah.value = diAir ? 1 : 0; this.air.uniforms.uTebal.value = AIR.tebal.value = this.kabut.density; AIR.warna.value.copy(this.warna);
     this.bahanSinar.uniforms.uKuat.value = diAir ? exp(y / 38) : 0;
     this.salju.uniforms.uKuat.value = diAir ? lerp(0.22, 0.6, mulus(-y, 40, 200)) : 0;
     this.kunang.uniforms.uKuat.value = diAir ? mulus(-y, 95, 190) * 1.1 : 0;

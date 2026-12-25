@@ -27,6 +27,8 @@ Di HP dan tablet game selalu mendatar. Tuas bulat di kiri untuk maju dan berbelo
 - `biota.ts`: data, fakta, dan sumber 108 biota
 - `bangkai.ts`: data, cerita, dan sumber 36 bangkai kapal dan pesawat. `ragu` berisi catatan untuk riwayat yang belum pasti
 - `letak-bangkai.ts`: letak bangkai, batu besar, dan nama wilayah. Kedalaman bangkai ditulis dalam meter sungguhan, lalu dasar lautnya menyesuaikan
+- `permukaan.ts`: ombak, garis busa, dan efek benda di atas air yang dilihat dari dalam laut
+- `nelayan.ts`: jukung pemancing di permukaan, tali pancing, dan ikan di dekat umpannya
 - `kedalaman.ts`: skala satuan game ke meter. `tepi.ts` dan `pagar.ts`: batas wilayah dan pagar peringatannya
 - `puing.ts`, `model-bangkai.ts`: model 3D bangkai. `rakit-bangkai.ts` menyiapkannya di `pekerja-bangkai.ts` (Web Worker), `karam.ts` memasangnya di laut dan membuat badannya padat
 - `kabut.ts`: warna air menurut arah pandang dan jarak

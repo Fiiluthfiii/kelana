@@ -10,6 +10,8 @@ import { Karam } from "./karam";
 import { meter } from "./kedalaman";
 import { LAYAR, titik } from "./layar";
 import { LETAK, batasPindai, jarakBangkai, kataDalam, letak, wilayahDi, type IdWilayah } from "./letak-bangkai";
+import { Nelayan } from "./nelayan";
+import { busa, keliling, ombak, tembusAir } from "./permukaan";
 import { Pagar } from "./pagar";
 import { HABITAT, TETANGGA, type Cara, type Rumah } from "./habitat";
 import { Kapal, kapalDipakai, pakaiKapal, sifatKapal, type IdKapal } from "./armada";
@@ -47,7 +49,7 @@ export class Game {
   tinggiPx = 800;
   readonly hewan: Hewan[] = [];
   readonly karam = new Karam(this.dunia); private bangkai: Sasaran[] = LETAK.map((l) => ({ p: V(l.x, l.y + 5, l.z), jenis: "bangkai", jangkau: 15 + l.L * 0.6, karam: l.id })); private buruKaram: IdBangkai | null = null; private wilayah: IdWilayah | null = null;
-  private pagar = new Pagar(this.dunia.scene); private awas: { jenis: "dekat" | "tepi" | "dalam"; sisa: number } | null = null;
+  private nelayan = new Nelayan(this.dunia); private pagar = new Pagar(this.dunia.scene); private awas: { jenis: "dekat" | "tepi" | "dalam"; sisa: number } | null = null;
   /** Mutu gambar sedang diturunkan supaya lancar. Diisi dari main.ts. */
   hemat = false;
   readonly spot: Sasaran[] = []; readonly rangka = V(115, 0, -20);
@@ -156,7 +158,11 @@ export class Game {
     k.addEventListener("pointercancel", (e) => { if (this.penunjuk?.id === e.pointerId) this.penunjuk = null; });
   }
 
-  pasangKapal(k: Cakrawala) { this.kapalNenek = k; k.position.set(-26, 0, -15); k.rotation.set(0, 0.75, 0); this.dunia.scene.add(k); }
+  pasangKapal(k: Cakrawala) { this.kapalNenek = k; k.position.set(-26, 0, -15); k.rotation.set(0, 0.75, 0); this.dunia.scene.add(k);
+    // Digambar setelah permukaan air, dan bagian di atas air tampak menembus ombak.
+    k.traverse((o) => { const m = o as THREE.Mesh; if (!m.material) return; for (const b of Array.isArray(m.material) ? m.material : [m.material]) { o.renderOrder = max(o.renderOrder, b.transparent && !b.userData.tembusAir ? 3 : 2); tembusAir(b); } });
+    k.add(busa([keliling(-8.1, 7.6, (z) => k.lebar(z) * 0.72)], 1.2));
+  }
 
   /** Kapal boleh diganti kapan saja, di layar judul maupun saat menyelam. */
   private async pilihKapal() {
@@ -332,7 +338,8 @@ export class Game {
     this.cahaya(t); this.buih(dt); aturKedalaman(meter(y));
     if (this.mode !== "judul") { const l = this.lagu, g = 5; // selisih kecil supaya lagu tidak bolak-balik di perbatasan zona
       this.lagu = y > -90 + (l === "senja" ? g : l === "terang" ? -g : 0) ? "terang" : y > -210 + (l === "gelap" ? g : -g) ? "senja" : "gelap"; putarLagu(this.lagu); pelankan(this.ui.terbuka > 0 || this.mode === "akhir"); }
-    const kn = this.kapalNenek; if (kn) { kn.visible = y > -60 && kn.position.distanceTo(this.kam.position) < 85; if (kn.visible) { kn.position.y = sin(t * 0.9) * 0.18; kn.rotation.z = sin(t * 0.7) * 0.03; kn.gerakkan(t); } }
+    const kn = this.kapalNenek; if (kn) { kn.visible = y > -60 && kn.position.distanceTo(this.kam.position) < 85; if (kn.visible) { kn.position.y = ombak(kn.position.x, kn.position.z, t); kn.rotation.z = sin(t * 0.7) * 0.03; kn.gerakkan(t); } }
+    this.nelayan.perbarui(this.kam.position); if (bebas && this.bingkai % 20 === 0 && this.nelayan.dekat(this.pos) < 24) this.sekali("nelayan", "Ada nelayan memancing di atas! Ikannya diambil satu per satu, jadi karang tidak rusak.");
     this.karam.perbarui(this.kam.position, this.pos, this.hemat); for (const m of this.besar) m.visible = m.position.distanceTo(this.kam.position) < this.dunia.jarakPandang() + 12;
     SKALA_TITIK.value = this.tinggiPx / 2 / Math.tan(THREE.MathUtils.degToRad(this.kam.fov / 2)); this.dunia.perbarui(t, this.kam, this.tinggiPx);
   }
@@ -361,7 +368,7 @@ export class Game {
     const laju = (16 + this.lurus * 11) * (this.punya("ekor") ? 1.2 : 1) * this.sifat.laju * turbo, mau = V(sin(this.yaw) * maju * laju, naik * 14 * (turbo > 1 ? 1.4 : 1), cos(this.yaw) * maju * laju); this.vel.lerp(mau, 1 - Math.exp(-1.9 * dt));
     this.pos.addScaledVector(this.vel, dt);
     // batas dunia: permukaan, lambung, tepi, dan tebing
-    if (this.pos.y > -2.2) { this.pos.y = -2.2; this.vel.y = min(0, this.vel.y); }
+    const atas = min(-2.2, this.nelayan.langit(this.pos.x, this.pos.z)); if (this.pos.y > atas) { this.pos.y = max(atas, lerp(this.pos.y, atas, 1 - Math.exp(-6 * dt))); if (this.pos.y > -2.2) this.pos.y = -2.2; this.vel.y = min(0, this.vel.y); }
     const b = this.batas(); if (this.pos.y < b) { this.pos.y = b; this.vel.y = max(0, this.vel.y); if (naik < 0) this.peringatkan("dalam"); }
     if (bebas) { const t = sisaTepi(this.pos.x, this.pos.z), keluar = this.vel.x * t.x + this.vel.z * t.z; if (t.jarak < 1.5) this.peringatkan("tepi"); else if (t.jarak < 34 && keluar > 3 && this.awas?.jenis !== "tepi") this.peringatkan("dekat"); }
     jepitTepi(this.pos);
